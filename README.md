@@ -29,6 +29,12 @@ Os arquivos:
 3. **Na última parte, troque `SEU-EMAIL@exemplo.com` pelo seu e-mail** (e de outros organizadores, separados por vírgula: `('a@x.com'), ('b@y.com')`).
 4. Clique em **Run**. Deve aparecer "Success".
 
+### 2b. Liberar os jogadores para registrar o próprio resultado
+1. No **SQL Editor**, abra uma **New query**.
+2. Copie todo o arquivo `supabase-jogadores.sql`, cole e clique em **Run**. Não precisa trocar nada nele.
+
+Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registrar o resultado da própria partida na rodada atual.
+
 ### 3. Criar o login dos organizadores
 1. Menu **Authentication** → **Users** → **Add user** → **Create new user**.
 2. Use o mesmo e-mail que você colocou no SQL, crie uma senha e marque **Auto Confirm User**.
@@ -57,6 +63,12 @@ Os arquivos:
 ## No dia a dia
 - Organizador: abre o site, **Entrar como organizador**, cria o torneio e lança os resultados. Quem estiver com o site aberto vê tudo atualizar na hora.
 - Jogadores: só abrem o link. Não precisam de conta.
+- **PIN dos jogadores:** na aba **Jogadores** de cada torneio, o organizador vê um PIN de 6 números ao lado de cada nome (botão **Copiar PINs** copia a lista toda para mandar no grupo ou imprimir). Cada jogador recebe só o seu.
+- **Jogador registrando resultado:** no torneio, botão **Registrar meu resultado** → escolhe o nome, digita o PIN → **Eu venci / Empate / Eu perdi**. O site lembra o PIN no celular dele para as próximas rodadas.
+  - Se os dois jogadores reportam o mesmo resultado, a mesa aparece como **Confirmado pelos dois jogadores**.
+  - Se reportam resultados diferentes, aparece **Divergência** em vermelho e a próxima rodada fica bloqueada até o organizador clicar no resultado certo.
+  - Quando o organizador marca o resultado, ele vale e o jogador não consegue mais mudar.
+  - O jogador não consegue mexer em nenhuma outra mesa, rodada ou torneio.
 - Backup: de vez em quando clique em **Exportar backup** e guarde o `.json` (pode até subir numa pasta `backups/` deste repositório).
 
 ## Bom saber

@@ -126,6 +126,9 @@ body{margin:0}
 #auth{display:flex;align-items:center;gap:8px}
 #auth .who{font-size:13px;color:var(--muted);max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .err{color:var(--bad);font-size:13px;margin:0}
+.slip .info{grid-column:1 / -1;font-size:12px;color:var(--muted);padding:6px 12px;border-top:1px solid var(--line)}
+.bm .info{font-size:12px;color:var(--muted);padding:6px 10px}
+.info.bad{color:var(--bad);font-weight:600}
 </style>
 </head>
 <body>
@@ -220,7 +223,7 @@ function pairNext(t){
   if(bye) matches.push({table:matches.length+1,p1:bye,p2:null,result:'p1',bye:true});
   return matches;
 }
-const roundDone=r=>r.matches.every(m=>!!m.result);
+const roundDone=r=>r.matches.every(m=>!!m.result&&!m.conflict);
 
 // Single elimination seeded 1 v N
 function seedOrder(n){let o=[1];while(o.length<n){const m=o.length*2;o=o.flatMap(s=>[s,m+1-s])}return o}
@@ -329,10 +332,22 @@ function supaBackend(sb){
     async del(id){const {error}=await sb.from('tournaments').delete().eq('id',id);if(error) throw error}
   };
 }
+const stale={};
 function onChange(id,t){
-  if(!id||inflight[id]||pending[id]) return;
+  if(!id) return;
+  if(inflight[id]||pending[id]){stale[id]=true;return}
   if(t) S.list[id]=t;else delete S.list[id];
   render();
+}
+// A player may report while the organizer is saving: reload the row once the save is done
+async function refreshOne(id){
+  delete stale[id];
+  try{
+    const {data,error}=await S.sb.from('tournaments').select('id,data').eq('id',id).maybeSingle();
+    if(error||inflight[id]||pending[id]) return;
+    if(data) S.list[id]=data.data;else delete S.list[id];
+    render();
+  }catch(e){}
 }
 const pending={},inflight={};
 function persist(t){
@@ -350,10 +365,91 @@ async function flush(id){
     }
   }
   inflight[id]=false;
+  if(stale[id]) refreshOne(id);
 }
 async function removeTournament(id){
   delete S.list[id];render();
-  try{await S.backend.del(id)}catch(e){toast('Não foi possível excluir.')}
+  try{await S.backend.del(id);await S.sb.from('player_pins').delete().eq('tournament_id',id)}catch(e){toast('Não foi possível excluir.')}
+}
+
+// ---------- player PINs and self-reporting ----------
+const newPin=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
+S.pins={};S.pinBusy={};S.pinErr={};
+async function ensurePins(id){
+  if(!S.canEdit||!S.sb||S.pinBusy[id]) return;
+  S.pinBusy[id]=true;
+  try{
+    const {data,error}=await S.sb.from('player_pins').select('player_id,pin').eq('tournament_id',id);
+    if(error) throw error;
+    const map={};for(const r of data) map[r.player_id]=r.pin;
+    const t=S.list[id];
+    const missing=(t?t.players:[]).filter(p=>!map[p.id]).map(p=>({tournament_id:id,player_id:p.id,pin:newPin()}));
+    if(missing.length){
+      const {error:e2}=await S.sb.from('player_pins').insert(missing);
+      if(e2) throw e2;
+      for(const r of missing) map[r.player_id]=r.pin;
+    }
+    S.pins[id]=map;
+  }catch(e){S.pinErr[id]=true}
+  S.pinBusy[id]=false;render();
+}
+function currentRound(t){
+  if(t.status==='top'&&t.top) return t.top.rounds[t.top.rounds.length-1];
+  if(t.status==='swiss') return t.rounds[t.rounds.length-1];
+  return null;
+}
+function reportInfo(t,m){
+  const N=id=>(t.players.find(p=>p.id===id)||{name:'?'}).name;
+  const R=r=>r==='tie'?'empate':r==='dl'?'derrota dupla':'vitória de '+N(r==='p1'?m.p1:m.p2);
+  if(m.conflict) return `<div class="info bad">Divergência: ${esc(N(m.reportedBy))} reportou ${esc(R(m.result))} e ${esc(N(m.conflict.by))} reportou ${esc(R(m.conflict.result))}. O organizador precisa decidir.</div>`;
+  if(m.reportedBy) return `<div class="info">${m.confirmed?'Confirmado pelos dois jogadores':'Reportado por '+esc(N(m.reportedBy))}</div>`;
+  return '';
+}
+function reportBox(t){
+  const R=currentRound(t);if(!R) return;
+  const ids=new Set();R.matches.forEach(m=>{if(m.p2){ids.add(m.p1);ids.add(m.p2)}});
+  const players=t.players.filter(p=>ids.has(p.id)).sort((a,b)=>a.name.localeCompare(b.name));
+  let saved={};try{saved=JSON.parse(localStorage.getItem('chave-pin-'+t.id)||'{}')}catch(e){}
+  const isTop=t.status==='top';
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="rp-t"><div class="panel stack">
+    <h3 id="rp-t">Registrar meu resultado</h3>
+    <p class="muted small" style="margin:0">Use o PIN que o organizador te passou. Você só consegue registrar a sua partida desta rodada.</p>
+    <label class="f">Seu nome<select id="rp-player"><option value="">Escolha…</option>${players.map(p=>`<option value="${esc(p.id)}" ${p.id===saved.player?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <label class="f">PIN<input id="rp-pin" inputmode="numeric" autocomplete="off" maxlength="6" value="${esc(saved.player&&ids.has(saved.player)?saved.pin||'':'')}"></label>
+    <div id="rp-match" class="note"></div>
+    <div class="row" id="rp-btns">
+      <button class="btn primary" data-out="win">Eu venci</button>
+      ${isTop?'':'<button class="btn" data-out="tie">Empate</button>'}
+      <button class="btn" data-out="loss">Eu perdi</button>
+    </div>
+    <p class="err" id="rp-err" hidden></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="rp-no">Fechar</button></div>
+  </div></div>`;
+  const $p=document.getElementById('rp-player'),$pin=document.getElementById('rp-pin'),$m=document.getElementById('rp-match'),$err=document.getElementById('rp-err');
+  const showMatch=()=>{
+    const id=$p.value;const live=currentRound(S.list[t.id]||t);
+    const m=id&&live&&live.matches.find(x=>x.p1===id||x.p2===id);
+    if(!m){$m.textContent='';return}
+    const opp=(t.players.find(p=>p.id===(m.p1===id?m.p2:m.p1))||{name:'?'}).name;
+    $m.textContent=`${m.table?'Mesa '+m.table+': ':''}você contra ${opp}.`;
+  };
+  $p.onchange=showMatch;showMatch();
+  document.getElementById('rp-no').onclick=()=>{$modal.innerHTML=''};
+  document.getElementById('rp-btns').onclick=async ev=>{
+    const b=ev.target.closest('[data-out]');if(!b) return;
+    $err.hidden=true;
+    const player=$p.value,pin=$pin.value.trim();
+    if(!player){$err.textContent='Escolha o seu nome.';$err.hidden=false;return}
+    if(!/^\d{6}$/.test(pin)){$err.textContent='O PIN tem 6 números.';$err.hidden=false;return}
+    document.querySelectorAll('#rp-btns button').forEach(x=>x.disabled=true);
+    const {data,error}=await S.sb.rpc('report_result',{p_tournament:t.id,p_player:player,p_pin:pin,p_outcome:b.dataset.out});
+    document.querySelectorAll('#rp-btns button').forEach(x=>x.disabled=false);
+    if(error){$err.textContent=error.message||'Não foi possível registrar.';$err.hidden=false;return}
+    try{localStorage.setItem('chave-pin-'+t.id,JSON.stringify({player,pin}))}catch(e){}
+    $modal.innerHTML='';
+    toast(data==='confirmado'?'Resultado confirmado pelos dois jogadores':data==='divergente'?'Seu oponente reportou outro resultado. O organizador vai decidir.':'Resultado registrado');
+  };
+  ($p.value?$pin:$p).focus();
 }
 function onData(o,meta){
   for(const id of Object.keys(S.list)) if(!(id in o)&&!inflight[id]&&!pending[id]) delete S.list[id];
@@ -559,18 +655,21 @@ function renderTournament(t){
   return `<div class="stack">
     <div><button class="btn ghost sm" data-act="nav" data-v="list">← Torneios</button></div>
     <div class="row between"><div class="stack" style="gap:6px"><div class="row">${statusChip(t)}<span class="muted small num">${esc(fmtDate(t.date))}</span></div><h2>${esc(t.name)}</h2></div>
-      ${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div>
+      <div class="row">${currentRound(t)?`<button class="btn primary" data-act="report">Registrar meu resultado</button>`:''}${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div></div>
     <div class="subnav" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join('')}</div>
     ${body}</div>`;
 }
 function renderPlayers(t){
   const rec=recommend(t.players.filter(p=>!p.dropped).length);
   const st=computeStats(t);
+  const pm=S.pins[t.id];
+  if(S.canEdit&&!S.pinErr[t.id]&&!S.pinBusy[t.id]&&(!pm||t.players.some(p=>!pm[p.id]))) setTimeout(()=>ensurePins(t.id));
+  const pinOf=id=>S.canEdit?`<span class="num small muted" title="PIN do jogador">PIN ${pm&&pm[id]?pm[id]:'…'}</span>`:'';
   const list=t.players.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{
     const s=st[p.id];
-    let ctrl='';
-    if(S.canEdit&&t.status==='setup') ctrl=`<button class="btn ghost sm" data-act="rmplayer" data-id="${esc(p.id)}">Remover</button>`;
-    else if(S.canEdit&&t.status==='swiss') ctrl=`<button class="btn ghost sm" data-act="drop" data-id="${esc(p.id)}">${p.dropped?'Reativar':'Drop'}</button>`;
+    let ctrl=pinOf(p.id);
+    if(S.canEdit&&t.status==='setup') ctrl+=`<button class="btn ghost sm" data-act="rmplayer" data-id="${esc(p.id)}">Remover</button>`;
+    else if(S.canEdit&&t.status==='swiss') ctrl+=`<button class="btn ghost sm" data-act="drop" data-id="${esc(p.id)}">${p.dropped?'Reativar':'Drop'}</button>`;
     return `<div class="pr"><span>${p.dropped?`<s>${esc(p.name)}</s> <span class="chip">drop</span>`:esc(p.name)}</span>
       <span class="row" style="gap:8px">${t.status!=='setup'?`<span class="muted small num">${s.w}-${s.l}-${s.t}</span>`:''}${ctrl}</span></div>`}).join('');
   const add=S.canEdit&&t.status!=='done'?`<form class="panel stack" id="add-form">
@@ -586,7 +685,8 @@ function renderPlayers(t){
         <button class="btn primary" data-act="start" ${t.players.length<2?'disabled':''}>Iniciar rodada 1</button>
       </div></div>`:'';
   return `<div class="two"><div class="stack">${start}${add}</div>
-    <div class="panel"><div class="row between" style="margin-bottom:6px"><h3>Inscritos</h3><span class="muted small num">${t.players.length}</span></div>
+    <div class="panel"><div class="row between" style="margin-bottom:6px"><h3>Inscritos</h3><span class="row" style="gap:8px">${S.canEdit&&t.players.length?'<button class="btn sm" data-act="copypins">Copiar PINs</button>':''}<span class="muted small num">${t.players.length}</span></span></div>
+    ${S.canEdit&&t.players.length?`<p class="note" style="margin:0 0 6px">Entregue a cada jogador o PIN dele. Com o PIN, o jogador registra só o resultado da própria partida, na rodada atual. Você sempre pode corrigir.${S.pinErr[t.id]?' <strong style="color:var(--bad)">Não foi possível gerar os PINs. Confira se o arquivo supabase-jogadores.sql foi rodado no Supabase.</strong>':''}</p>`:''}
     ${t.players.length?`<div class="players-list">${list}</div>`:'<p class="muted">Ninguém inscrito ainda.</p>'}</div></div>`;
 }
 function slip(t,m,ri,mi,st,editable){
@@ -602,7 +702,7 @@ function slip(t,m,ri,mi,st,editable){
   return `<div class="slip"><div class="tbl"><small>Mesa</small>${m.table}</div>
     <div class="side ${cls('p1')}"><span class="pn">${esc(P(m.p1).name)}</span><span class="rec">${rec(m.p1)}</span></div>
     <div class="res">${res}</div>
-    <div class="side right ${cls('p2')}"><span class="pn">${esc(P(m.p2).name)}</span><span class="rec">${rec(m.p2)}</span></div></div>`;
+    <div class="side right ${cls('p2')}"><span class="pn">${esc(P(m.p2).name)}</span><span class="rec">${rec(m.p2)}</span></div>${reportInfo(t,m)}</div>`;
 }
 function renderRounds(t){
   if(!t.rounds.length) return `<div class="panel empty"><h3>Sem rodadas</h3><p class="muted">Inicie o torneio na aba Jogadores para gerar a rodada 1.</p></div>`;
@@ -663,7 +763,7 @@ function renderTop(t){
         const inner=`<span>${esc(P(id).name)}</span><span class="seed">#${seed(id)}</span>`;
         return editable?`<button class="${w?'w':''}" data-act="topres" data-m="${mi}" data-v="${side}" aria-pressed="${w}" title="Marcar vitória">${inner}</button>`:`<div class="bp ${w?'w':''}">${inner}</div>`;
       };
-      return `<div class="bm">${cell(m.p1,'p1')}${cell(m.p2,'p2')}</div>`}).join('')}</div>`;
+      return `<div class="bm">${cell(m.p1,'p1')}${cell(m.p2,'p2')}${reportInfo(t,m)}</div>`}).join('')}</div>`;
   }).join('');
   const lastR=R[R.length-1];
   const champ=t.champion?`<div class="bcol"><h3>Campeão</h3><div class="champ"><span class="chip done">1º lugar</span><div class="n">${esc(P(t.champion).name)}</div></div></div>`:'';
@@ -708,7 +808,14 @@ document.addEventListener('click',ev=>{
   if(a==='round'){S.round=+v;render();return}
   if(a==='export'){exportBackup();return}
   if(a==='rkplayer'){S.rkPlayer=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='report'){reportBox(cur());return}
   if(!S.canEdit) return;
+  if(a==='copypins'){
+    const t=cur(),pm=S.pins[t.id]||{};
+    const txt=`${t.name} — PINs\n`+t.players.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`${p.name}: ${pm[p.id]||'(gerando)'}`).join('\n');
+    navigator.clipboard.writeText(txt).then(()=>toast('Lista de PINs copiada')).catch(()=>showBackupText(txt));
+    return;
+  }
   if(a==='sample'){newTournament('Torneio de exemplo','',SAMPLE);toast('Torneio de exemplo criado com jogadores fictícios');return}
   if(a==='rmplayer'){edit(t=>{t.players=t.players.filter(p=>p.id!==el.dataset.id)});return}
   if(a==='drop'){edit(t=>{const p=t.players.find(p=>p.id===el.dataset.id);p.dropped=!p.dropped});return}
@@ -717,7 +824,7 @@ document.addEventListener('click',ev=>{
     edit(t=>{t.plannedRounds=rounds;t.cut=cut;t.status='swiss';t.rounds=[{matches:pairNext(t)}]});
     S.tab='rounds';S.round=null;render();return;
   }
-  if(a==='res'){edit(t=>{const m=t.rounds[+el.dataset.r].matches[+el.dataset.m];m.result=m.result===v?null:v});return}
+  if(a==='res'){edit(t=>{const m=t.rounds[+el.dataset.r].matches[+el.dataset.m];m.result=m.result===v&&!m.reportedBy?null:v;delete m.reportedBy;delete m.conflict;delete m.confirmed});return}
   if(a==='undo'){
     const t=cur();
     confirmBox(`Desfazer rodada ${t.rounds.length}?`,'Os pareamentos e resultados desta rodada serão apagados.','Desfazer',()=>{
@@ -736,7 +843,7 @@ document.addEventListener('click',ev=>{
       edit(t=>{t.status='done';t.champion=standings(t)[0]?.id||null;t.final=buildFinal(t)});S.tab='standings';render();
     });return;
   }
-  if(a==='topres'){edit(t=>{const m=t.top.rounds[t.top.rounds.length-1].matches[+el.dataset.m];m.result=m.result===v?null:v});return}
+  if(a==='topres'){edit(t=>{const m=t.top.rounds[t.top.rounds.length-1].matches[+el.dataset.m];m.result=m.result===v&&!m.reportedBy?null:v;delete m.reportedBy;delete m.conflict;delete m.confirmed});return}
   if(a==='topnext'){
     edit(t=>{const champ=advanceTop(t);if(champ){t.champion=champ;t.status='done';t.final=buildFinal(t)}});
     if(cur().status==='done') toast('Torneio finalizado');return;
