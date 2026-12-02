@@ -1,0 +1,65 @@
+# Chave Suíça
+
+Gerenciador de torneios suíços para TCG: inscrições, pareamento por pontos sem revanche,
+desempate por OMW% e OOMW%, top cut em eliminação simples e ranking mensal.
+
+- **Qualquer pessoa** abre o site e acompanha pareamentos, classificação e ranking, ao vivo e sem login.
+- **Só organizadores** (e-mails cadastrados no banco) entram com e-mail e senha para criar torneios e lançar resultados.
+
+Os arquivos:
+
+| Arquivo | Para que serve |
+|---|---|
+| `index.html` | O site |
+| `config.js` | Endereço e chave pública do seu banco Supabase |
+| `supabase-setup.sql` | Cria a tabela e as regras de acesso no Supabase |
+
+---
+
+## Passo a passo (uma vez só, uns 15 minutos)
+
+### 1. Criar o banco no Supabase (grátis)
+1. Crie uma conta em https://supabase.com e clique em **New project**.
+2. Dê um nome (ex.: `liga-tcg`), crie uma senha do banco (guarde, mas o site não usa) e escolha a região **South America (São Paulo)**.
+3. Espere o projeto ficar pronto (1–2 minutos).
+
+### 2. Criar a tabela e as regras
+1. No menu da esquerda, abra **SQL Editor** → **New query**.
+2. Abra o arquivo `supabase-setup.sql`, copie tudo e cole lá.
+3. **Na última parte, troque `SEU-EMAIL@exemplo.com` pelo seu e-mail** (e de outros organizadores, separados por vírgula: `('a@x.com'), ('b@y.com')`).
+4. Clique em **Run**. Deve aparecer "Success".
+
+### 3. Criar o login dos organizadores
+1. Menu **Authentication** → **Users** → **Add user** → **Create new user**.
+2. Use o mesmo e-mail que você colocou no SQL, crie uma senha e marque **Auto Confirm User**.
+3. Repita para cada organizador.
+4. Recomendado: em **Authentication** → **Sign In / Providers**, desligue **Allow new users to sign up**. Assim ninguém cria conta sozinho. (Mesmo ligado, só os e-mails da lista de organizadores conseguem editar.)
+
+### 4. Ligar o site ao banco
+1. Menu **Project Settings** → **API** (ou **Data API** / **API Keys**).
+2. Copie a **Project URL** e a chave **anon public** (ou **publishable**).
+3. Cole as duas no arquivo `config.js`, no lugar de `COLE_AQUI_...`.
+4. ⚠️ Nunca use a chave **service_role** / **secret**: ela ignora as regras e daria acesso total.
+
+### 5. Publicar no GitHub Pages
+1. Crie um repositório no GitHub (ex.: `liga-tcg`), público.
+2. Envie os arquivos `index.html`, `config.js` e este `README.md` (botão **Add file** → **Upload files**).
+3. No repositório: **Settings** → **Pages** → em **Source** escolha **Deploy from a branch**, branch **main**, pasta **/ (root)** → **Save**.
+4. Em 1–2 minutos o site fica em `https://SEU-USUARIO.github.io/liga-tcg/`. Esse é o link para mandar para a galera.
+
+### 6. Trazer os torneios que você já tem no claude.ai
+1. Abra a versão antiga (o link do claude.ai) e clique em **Exportar backup**.
+2. Abra o site novo, clique em **Entrar como organizador**, entre com seu e-mail e senha.
+3. Na tela Torneios, clique em **Importar backup** e escolha o arquivo `.json`.
+
+---
+
+## No dia a dia
+- Organizador: abre o site, **Entrar como organizador**, cria o torneio e lança os resultados. Quem estiver com o site aberto vê tudo atualizar na hora.
+- Jogadores: só abrem o link. Não precisam de conta.
+- Backup: de vez em quando clique em **Exportar backup** e guarde o `.json` (pode até subir numa pasta `backups/` deste repositório).
+
+## Bom saber
+- **Plano grátis do Supabase pausa o projeto depois de 7 dias sem nenhum acesso.** Os dados não somem: basta entrar no painel do Supabase e clicar em **Restore project**. Se a liga tem torneio toda semana, isso não costuma acontecer.
+- Para adicionar um organizador: rode no SQL Editor `insert into public.organizers (email) values ('novo@email.com');` e crie o usuário dele em **Authentication → Users**.
+- Para remover: `delete from public.organizers where email = 'email@x.com';`

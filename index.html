@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chave Suíça</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: header band with tabs, one centered working column; match slips as table-numbered rows */
+:root{
+  --bg:#EDF0F5; --surface:#FFFFFF; --soft:#E2E7F0; --ink:#141B2B; --muted:#5A6377; --line:#D3D9E3;
+  --accent:#2347E6; --accent-ink:#FFFFFF; --win:#FFC629; --win-ink:#2A2100; --good:#16804A; --bad:#C2362F;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1320; --surface:#161D2C; --soft:#1E2738; --ink:#E6EAF2; --muted:#98A1B5; --line:#2A3346;
+  --accent:#7290FF; --accent-ink:#0A0F1D; --win:#FFCF4A; --win-ink:#231A00; --good:#4CC384; --bad:#FF7A70; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1320; --surface:#161D2C; --soft:#1E2738; --ink:#E6EAF2; --muted:#98A1B5; --line:#2A3346;
+  --accent:#7290FF; --accent-ink:#0A0F1D; --win:#FFCF4A; --win-ink:#231A00; --good:#4CC384; --bad:#FF7A70; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:14px}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{font-family:var(--f-display);font-weight:700;font-size:30px;letter-spacing:.02em;margin:0;text-transform:uppercase;line-height:1}
+.brand span{color:var(--muted);font-size:13px}
+nav.main{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:10px}
+nav.main button{border:0;background:transparent;color:var(--muted);font:600 14px var(--f-body);padding:7px 14px;border-radius:7px;cursor:pointer}
+nav.main button[aria-current="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+main{padding-block:24px 64px}
+h2{font-family:var(--f-display);font-weight:700;font-size:28px;margin:0;text-transform:uppercase;letter-spacing:.02em;text-wrap:balance;line-height:1.1}
+h3{font-family:var(--f-display);font-weight:600;font-size:20px;margin:0;text-transform:uppercase;letter-spacing:.04em}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.stack{display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 14px var(--f-body);padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--bad)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{width:100%;min-height:110px;resize:vertical}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:500}
+.chip{display:inline-block;font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.08em;padding:3px 8px;border-radius:99px;background:var(--soft);color:var(--muted)}
+.chip.live{background:var(--accent);color:var(--accent-ink)}
+.chip.done{background:var(--win);color:var(--win-ink)}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.tcard{text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:8px;font:inherit;color:inherit}
+.tcard:hover{border-color:var(--accent)}
+.tcard .name{font-family:var(--f-display);font-size:22px;font-weight:700;line-height:1.1}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.subnav{display:flex;gap:0;border-bottom:1px solid var(--line);overflow-x:auto}
+.subnav button{border:0;background:none;color:var(--muted);font:600 14px var(--f-body);padding:10px 14px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.subnav button[aria-current="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.r,th.r{text-align:right}
+tr.dropped td{color:var(--muted)}
+tr.dropped td .pname{text-decoration:line-through}
+.pos{font-family:var(--f-display);font-size:20px;font-weight:700;width:44px}
+tr.cut td{border-bottom:2px dashed var(--accent)}
+/* match slips */
+.slip{display:grid;grid-template-columns:56px 1fr auto 1fr;align-items:stretch;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.slip .tbl{background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--f-display);font-weight:700;font-size:24px;line-height:1}
+.slip .tbl small{font:600 9px var(--f-body);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.side{padding:10px 12px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.side.right{text-align:right}
+.side .pn{font-weight:600;overflow-wrap:anywhere}
+.side .rec{font-size:12px;color:var(--muted)}
+.side.won{background:color-mix(in srgb,var(--win) 28%,transparent)}
+.side.lost{opacity:.6}
+.res{display:flex;gap:4px;align-items:center;padding:8px}
+.res button{border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 12px var(--f-body);padding:6px 9px;border-radius:6px;cursor:pointer}
+.res button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.res .lbl{font:600 12px var(--f-body);color:var(--muted);padding:0 8px;text-transform:uppercase;letter-spacing:.06em}
+.slips{display:flex;flex-direction:column;gap:8px}
+.slip.byeslip .res .lbl{color:var(--good)}
+.progress{height:6px;background:var(--soft);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent)}
+/* bracket */
+.bracket{display:flex;gap:28px;overflow-x:auto;padding-bottom:8px}
+.bcol{display:flex;flex-direction:column;justify-content:space-around;gap:14px;min-width:210px}
+.bcol h3{font-size:15px;color:var(--muted)}
+.bm{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.bm button,.bm .bp{display:flex;width:100%;justify-content:space-between;gap:8px;border:0;background:transparent;color:var(--ink);font:500 14px var(--f-body);padding:8px 10px;text-align:left}
+.bm button{cursor:pointer}
+.bm button:hover{background:var(--soft)}
+.bm > *+*{border-top:1px solid var(--line)}
+.bm .w{background:color-mix(in srgb,var(--win) 30%,transparent);font-weight:600}
+.bm .seed{font-family:var(--f-mono);color:var(--muted);font-size:12px}
+.champ{border:2px solid var(--win);border-radius:12px;padding:14px;text-align:center}
+.champ .n{font-family:var(--f-display);font-size:26px;font-weight:700}
+.empty{text-align:center;padding:40px 18px}
+.empty p{max-width:52ch;margin:8px auto 18px}
+.note{font-size:13px;color:var(--muted);max-width:70ch}
+.overlay{position:fixed;inset:0;background:rgba(5,8,15,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.overlay .panel{max-width:420px;width:100%}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:500;z-index:60}
+.players-list{display:flex;flex-direction:column}
+.players-list .pr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:720px){
+  .two{grid-template-columns:1fr}
+  .slip{grid-template-columns:44px 1fr 1fr}
+  .slip .res{grid-column:1 / -1;grid-row:2;justify-content:center;border-top:1px solid var(--line);flex-wrap:wrap}
+  .slip .tbl{grid-row:1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+html{color-scheme:light}
+body{margin:0}
+[hidden]{display:none!important}
+.head-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#auth{display:flex;align-items:center;gap:8px}
+#auth .who{font-size:13px;color:var(--muted);max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.err{color:var(--bad);font-size:13px;margin:0}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand"><h1>Chave Suíça</h1><span>Torneios suíços com top cut e ranking</span></div>
+  <div class="head-right">
+    <nav class="main" aria-label="Seções">
+      <button id="nav-list" data-act="nav" data-v="list">Torneios</button>
+      <button id="nav-rank" data-act="nav" data-v="rank">Ranking</button>
+    </nav>
+    <div id="auth"></div>
+  </div>
+</div></header>
+<main class="wrap" id="app"><p class="muted">Carregando torneios…</p></main>
+<div id="modal"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+// LOGIC-START
+const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+function uid(){return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4)}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+
+// Recommended Swiss rounds and top cut by attendance
+function recommend(n){
+  if(n<4) return {rounds:Math.max(1,n-1),cut:0};
+  if(n<=8) return {rounds:3,cut:0};
+  if(n<=16) return {rounds:4,cut:4};
+  if(n<=32) return {rounds:5,cut:8};
+  if(n<=64) return {rounds:6,cut:8};
+  if(n<=128) return {rounds:7,cut:8};
+  if(n<=226) return {rounds:8,cut:16};
+  if(n<=409) return {rounds:9,cut:32};
+  return {rounds:10,cut:32};
+}
+
+// Win = 3, tie = 1, loss = 0. Bye = win. OMW% uses a 25% floor per opponent; byes are not opponents.
+function computeStats(t){
+  const st={};
+  for(const p of t.players) st[p.id]={id:p.id,name:p.name,dropped:!!p.dropped,w:0,l:0,t:0,bye:0,mp:0,played:0,opps:[]};
+  for(const r of t.rounds) for(const m of r.matches){
+    if(!m.result) continue;
+    const a=st[m.p1]; if(!a) continue;
+    if(!m.p2){a.w++;a.bye++;a.mp+=3;continue}
+    const b=st[m.p2]; if(!b) continue;
+    a.played++;b.played++;a.opps.push(b.id);b.opps.push(a.id);
+    if(m.result==='p1'){a.w++;a.mp+=3;b.l++}
+    else if(m.result==='p2'){b.w++;b.mp+=3;a.l++}
+    else if(m.result==='tie'){a.t++;b.t++;a.mp++;b.mp++}
+    else if(m.result==='dl'){a.l++;b.l++}
+  }
+  const all=Object.values(st);
+  for(const s of all) s.wp=s.played?Math.max(.25,(s.w-s.bye)/s.played):.25;
+  for(const s of all) s.omw=avg(s.opps.map(o=>st[o].wp));
+  for(const s of all) s.oomw=avg(s.opps.map(o=>st[o].omw));
+  return st;
+}
+function standings(t){
+  return Object.values(computeStats(t)).sort((a,b)=>b.mp-a.mp||b.omw-a.omw||b.oomw-a.oomw||a.name.localeCompare(b.name));
+}
+
+// Pair by match points, avoid rematches, bye to the lowest player who has not had one.
+function pairNext(t){
+  const st=computeStats(t);
+  const played=new Set();
+  for(const r of t.rounds) for(const m of r.matches) if(m.p2) played.add(pk(m.p1,m.p2));
+  let pool=shuffle(t.players.filter(p=>!p.dropped).map(p=>p.id));
+  pool.sort((a,b)=>st[b].mp-st[a].mp||st[b].omw-st[a].omw);
+  let bye=null;
+  if(pool.length%2===1){
+    for(let i=pool.length-1;i>=0;i--) if(st[pool[i]].bye===0){bye=pool[i];break}
+    if(bye===null) bye=pool[pool.length-1];
+    pool=pool.filter(x=>x!==bye);
+  }
+  let steps=0;const LIMIT=200000;
+  function bt(list){
+    if(!list.length) return [];
+    const a=list[0];
+    for(let i=1;i<list.length;i++){
+      if(++steps>LIMIT) return null;
+      if(played.has(pk(a,list[i]))) continue;
+      const r=bt(list.slice(1,i).concat(list.slice(i+1)));
+      if(r) return [[a,list[i]]].concat(r);
+    }
+    return null;
+  }
+  let pairs=bt(pool);
+  if(!pairs){pairs=[];for(let i=0;i<pool.length;i+=2) pairs.push([pool[i],pool[i+1]])}
+  const matches=pairs.map((p,i)=>({table:i+1,p1:p[0],p2:p[1],result:null}));
+  if(bye) matches.push({table:matches.length+1,p1:bye,p2:null,result:'p1',bye:true});
+  return matches;
+}
+const roundDone=r=>r.matches.every(m=>!!m.result);
+
+// Single elimination seeded 1 v N
+function seedOrder(n){let o=[1];while(o.length<n){const m=o.length*2;o=o.flatMap(s=>[s,m+1-s])}return o}
+function startTop(t){
+  const eligible=standings(t).filter(s=>!s.dropped);
+  let size=t.cut;while(size>eligible.length) size/=2;
+  if(size<2){t.top=null;return false}
+  const seeds=eligible.slice(0,size).map(s=>s.id);
+  const order=seedOrder(size);const matches=[];
+  for(let i=0;i<order.length;i+=2) matches.push({p1:seeds[order[i]-1],p2:seeds[order[i+1]-1],result:null});
+  t.top={size,seeds,rounds:[{matches}]};
+  return true;
+}
+function advanceTop(t){
+  const R=t.top.rounds,last=R[R.length-1];
+  const winners=last.matches.map(m=>m.result==='p1'?m.p1:m.p2);
+  if(winners.length===1) return winners[0];
+  const matches=[];
+  for(let i=0;i<winners.length;i+=2) matches.push({p1:winners[i],p2:winners[i+1],result:null});
+  R.push({matches});
+  return null;
+}
+function topRoundName(nMatches){return nMatches===1?'Final':nMatches===2?'Semifinal':nMatches===4?'Quartas':'Top '+nMatches*2}
+
+// Final order: top cut by elimination round (seed breaks ties), then the rest by Swiss standings
+function finalPlacings(t){
+  const sw=standings(t);const seedIdx=Object.fromEntries(sw.map((s,i)=>[s.id,i]));
+  const order=[];
+  if(t.top){
+    const R=t.top.rounds,last=R[R.length-1];
+    if(last.matches.length===1&&last.matches[0].result){const m=last.matches[0];order.push(m.result==='p1'?m.p1:m.p2)}
+    for(let r=R.length-1;r>=0;r--){
+      const losers=R[r].matches.filter(m=>m.result).map(m=>m.result==='p1'?m.p2:m.p1).sort((a,b)=>seedIdx[a]-seedIdx[b]);
+      order.push(...losers);
+    }
+    for(const id of t.top.seeds) if(!order.includes(id)) order.push(id);
+  }
+  const seen=new Set(order);
+  for(const s of sw) if(!seen.has(s.id)) order.push(s.id);
+  return order;
+}
+
+const PLACE_PTS=[[1,10],[2,8],[4,6],[8,4],[16,3]];
+function placePoints(place){for(const [lim,p] of PLACE_PTS) if(place<=lim) return p;return 1}
+const normName=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+
+// Each player's final result, stored on the tournament when it finishes
+function buildFinal(t){
+  const st=computeStats(t),places=finalPlacings(t);
+  const topRec={};
+  if(t.top) for(const r of t.top.rounds) for(const m of r.matches){
+    if(!m.result) continue;const w=m.result==='p1'?m.p1:m.p2,l=m.result==='p1'?m.p2:m.p1;
+    (topRec[w]=topRec[w]||{w:0,l:0}).w++;(topRec[l]=topRec[l]||{w:0,l:0}).l++;
+  }
+  return places.filter(id=>st[id]).map((id,i)=>{
+    const s=st[id],tr=topRec[id]||{w:0,l:0},place=i+1;
+    return {place,playerId:id,name:s.name,w:s.w+tr.w,l:s.l+tr.l,t:s.t,mp:s.mp,omw:+s.omw.toFixed(4),dropped:s.dropped,pts:placePoints(place)};
+  });
+}
+const finalOf=t=>t.final&&t.final.length?t.final:buildFinal(t);
+const monthOf=t=>(t.date||'').slice(0,7);
+function seasonRanking(list,month){
+  const map={};
+  const done=list.filter(t=>t.status==='done'&&(!month||monthOf(t)===month)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  for(const t of done){
+    for(const r of finalOf(t)){
+      const k=normName(r.name);if(!k) continue;
+      const e=map[k]=map[k]||{key:k,name:r.name,pts:0,events:0,w:0,l:0,t:0,mp:0,best:Infinity,titles:0,history:[]};
+      e.name=r.name;e.events++;e.pts+=r.pts;
+      e.w+=r.w;e.l+=r.l;e.t+=r.t;e.mp+=r.mp;
+      e.best=Math.min(e.best,r.place);if(r.place===1) e.titles++;
+      e.history.push({tid:t.id,tname:t.name,date:t.date,size:t.players.length,...r});
+    }
+  }
+  return Object.values(map).sort((a,b)=>b.pts-a.pts||b.titles-a.titles||a.best-b.best||b.w-a.w||a.name.localeCompare(b.name));
+}
+// LOGIC-END
+
+const $app=document.getElementById('app'),$modal=document.getElementById('modal');
+const S={list:{},view:'list',cur:null,tab:'players',canEdit:false,loaded:false,slow:false,backend:null,user:null,sb:null};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=x=>(x*100).toFixed(2)+'%';
+const fmtDate=d=>{if(!d) return '';const [y,m,dd]=d.split('-');return dd&&m?`${dd}/${m}/${y}`:d};
+const clone=o=>JSON.parse(JSON.stringify(o));
+function toast(msg){const el=document.createElement('div');el.className='toast';el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),2600)}
+
+// ---------- storage: Supabase (public read, organizers write) ----------
+function supaBackend(sb){
+  const load=async()=>{
+    const {data,error}=await sb.from('tournaments').select('id,data');
+    if(error) throw error;
+    const o={};for(const r of data) o[r.id]=r.data;
+    onData(o,null);
+  };
+  return {
+    async subscribe(err){
+      sb.channel('tournaments-live')
+        .on('postgres_changes',{event:'*',schema:'public',table:'tournaments'},p=>{
+          if(p.eventType==='DELETE') onChange(p.old&&p.old.id,null);
+          else if(p.new) onChange(p.new.id,p.new.data);
+        }).subscribe();
+      try{await load()}catch(e){err(e)}
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden) load().catch(()=>{})});
+    },
+    async set(id,t){const {error}=await sb.from('tournaments').upsert({id,data:clone(t),updated_at:new Date().toISOString()});if(error) throw error},
+    async del(id){const {error}=await sb.from('tournaments').delete().eq('id',id);if(error) throw error}
+  };
+}
+function onChange(id,t){
+  if(!id||inflight[id]||pending[id]) return;
+  if(t) S.list[id]=t;else delete S.list[id];
+  render();
+}
+const pending={},inflight={};
+function persist(t){
+  t.updatedAt=Date.now();S.list[t.id]=t;pending[t.id]=t;render();
+  if(!inflight[t.id]) flush(t.id);
+}
+async function flush(id){
+  inflight[id]=true;
+  while(pending[id]){
+    const t=pending[id];delete pending[id];
+    try{await S.backend.set(id,t)}
+    catch(e){
+      if(e&&(e.code==='42501'||e.status===401||e.status===403)) toast('Sem permissão para salvar. Entre de novo como organizador.');
+      else toast('Não foi possível salvar. Verifique a conexão e tente de novo.');
+    }
+  }
+  inflight[id]=false;
+}
+async function removeTournament(id){
+  delete S.list[id];render();
+  try{await S.backend.del(id)}catch(e){toast('Não foi possível excluir.')}
+}
+function onData(o,meta){
+  for(const id of Object.keys(S.list)) if(!(id in o)&&!inflight[id]&&!pending[id]) delete S.list[id];
+  for(const [id,t] of Object.entries(o)) if(!inflight[id]&&!pending[id]) S.list[id]=t;
+  if(!meta||!meta.fromCache){S.loaded=true;S.slow=false;clearTimeout(S.timer)}
+  else S.loaded=true;
+  render();
+}
+// ---------- organizer login ----------
+async function setSession(session,justSignedIn){
+  S.user=session&&session.user||null;
+  let org=false;
+  if(S.user){try{const {data,error}=await S.sb.rpc('is_organizer');org=!error&&data===true}catch(e){}}
+  S.canEdit=org;
+  renderAuth();render();
+  if(S.user&&!org) toast('Esta conta não está na lista de organizadores. Modo somente leitura.');
+  else if(org&&justSignedIn) toast('Você entrou como organizador');
+}
+function renderAuth(){
+  const el=document.getElementById('auth');
+  if(!S.sb){el.innerHTML='';return}
+  el.innerHTML=S.user
+    ?`<span class="who" title="${esc(S.user.email)}">${esc(S.user.email)}</span><button class="btn sm" data-act="logout">Sair</button>`
+    :`<button class="btn sm" data-act="login">Entrar como organizador</button>`;
+}
+function loginBox(){
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="lg-t"><form class="panel stack" id="login-form">
+    <h3 id="lg-t">Entrar como organizador</h3>
+    <p class="muted small" style="margin:0">Só organizadores registram torneios. Para acompanhar os resultados não precisa entrar.</p>
+    <label class="f">E-mail<input id="lg-email" type="email" autocomplete="username" required></label>
+    <label class="f">Senha<input id="lg-pass" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="lg-err" hidden></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" id="lg-no">Cancelar</button><button class="btn primary" type="submit" id="lg-ok">Entrar</button></div>
+  </form></div>`;
+  document.getElementById('lg-no').onclick=()=>{$modal.innerHTML=''};
+  document.getElementById('lg-email').focus();
+  document.getElementById('login-form').onsubmit=async ev=>{
+    ev.preventDefault();ev.stopPropagation();
+    const btn=document.getElementById('lg-ok'),err=document.getElementById('lg-err');
+    btn.disabled=true;err.hidden=true;
+    const {error}=await S.sb.auth.signInWithPassword({email:document.getElementById('lg-email').value.trim(),password:document.getElementById('lg-pass').value});
+    btn.disabled=false;
+    if(error){err.textContent=/invalid/i.test(error.message)?'E-mail ou senha incorretos.':'Não foi possível entrar: '+error.message;err.hidden=false;return}
+    $modal.innerHTML='';
+  };
+}
+async function boot(){
+  const cfg=window.CHAVE_CONFIG||{};
+  if(!window.supabase||!cfg.supabaseUrl||!cfg.supabaseAnonKey||/COLE/.test(cfg.supabaseUrl+cfg.supabaseAnonKey)){
+    $app.innerHTML=`<div class="panel empty"><h2>Falta configurar</h2><p class="muted">Abra o arquivo <code>config.js</code> e cole a URL e a chave anon do seu projeto Supabase. O passo a passo está no README.</p></div>`;
+    return;
+  }
+  S.sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+  S.backend=supaBackend(S.sb);
+  S.timer=setTimeout(()=>{if(!S.loaded){S.slow=true;render()}},10000);
+  S.backend.subscribe(e=>{S.loaded=true;clearTimeout(S.timer);toast('Não foi possível carregar os torneios.');render()});
+  const {data}=await S.sb.auth.getSession();
+  await setSession(data.session);
+  S.sb.auth.onAuthStateChange((evt,session)=>{if(evt==='SIGNED_IN'||evt==='SIGNED_OUT') setSession(session,evt==='SIGNED_IN')});
+}
+
+// ---------- actions ----------
+const cur=()=>S.list[S.cur];
+function edit(fn){const t=clone(cur());if(fn(t)!==false) persist(t)}
+function newTournament(name,date,players){
+  const t={id:uid(),name:name||'Torneio sem nome',date:date||new Date().toISOString().slice(0,10),status:'setup',
+    players:(players||[]).map(n=>({id:uid(),name:n,dropped:false})),rounds:[],plannedRounds:null,cut:null,top:null,champion:null,createdAt:Date.now()};
+  persist(t);S.cur=t.id;S.view='t';S.tab='players';render();
+}
+const SAMPLE=['Ana Ribeiro','Bruno Tavares','Carla Nunes','Diego Moraes','Elisa Prado','Felipe Duarte','Gabi Lins','Heitor Campos','Iara Souza','João Pedro Lima','Karina Melo','Lucas Freitas'];
+function addPlayers(t,text){
+  const have=new Set(t.players.map(p=>normName(p.name)));let n=0;
+  for(const raw of text.split(/\n|;/)){const name=raw.trim();if(!name||have.has(normName(name))) continue;have.add(normName(name));t.players.push({id:uid(),name,dropped:false});n++}
+  return n;
+}
+function confirmBox(title,body,okLabel,onOk){
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="cf-t"><div class="panel stack">
+    <h3 id="cf-t">${esc(title)}</h3><p class="muted" style="margin:0">${esc(body)}</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="cf-no">Cancelar</button><button class="btn primary" id="cf-ok">${esc(okLabel)}</button></div></div></div>`;
+  const close=()=>{$modal.innerHTML=''};
+  document.getElementById('cf-no').onclick=close;
+  document.getElementById('cf-ok').onclick=()=>{close();onOk()};
+  document.getElementById('cf-ok').focus();
+}
+
+// ---------- backup ----------
+function backupJson(){
+  const tournaments=Object.values(S.list).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  return JSON.stringify({app:'chave-suica',version:1,exportedAt:new Date().toISOString(),tournaments},null,2);
+}
+function exportBackup(){
+  const json=backupJson(),filename=`chave-suica-backup-${new Date().toISOString().slice(0,10)}.json`;
+  if(S.dl){
+    S.dl.save({filename,data:json}).then(()=>toast('Backup salvo')).catch(e=>{
+      if(e&&e.code==='declined') return;
+      if(e&&e.code==='rate_limited'){toast('Já existe um download aguardando confirmação.');return}
+      showBackupText(json);
+    });
+    return;
+  }
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();toast('Backup salvo')}
+  catch(e){showBackupText(json)}
+}
+function showBackupText(json){
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="bk-t"><div class="panel stack">
+    <h3 id="bk-t">Copie o backup</h3><p class="muted small" style="margin:0">Não foi possível baixar o arquivo aqui. Copie o texto e salve num arquivo .json.</p>
+    <textarea id="bk-text" readonly style="min-height:200px;font-family:var(--f-mono);font-size:12px">${esc(json)}</textarea>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="bk-close">Fechar</button><button class="btn primary" id="bk-copy">Copiar</button></div></div></div>`;
+  document.getElementById('bk-close').onclick=()=>{$modal.innerHTML=''};
+  document.getElementById('bk-copy').onclick=()=>{
+    const ta=document.getElementById('bk-text');
+    navigator.clipboard.writeText(json).then(()=>toast('Backup copiado')).catch(()=>{ta.focus();ta.select()});
+  };
+}
+function validTournament(t){
+  return t&&typeof t==='object'&&typeof t.id==='string'&&/^[A-Za-z0-9_\-.~:@+]{1,200}$/.test(t.id)&&typeof t.name==='string'
+    &&Array.isArray(t.players)&&Array.isArray(t.rounds)&&['setup','swiss','top','done'].includes(t.status);
+}
+function importBackup(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    let data;try{data=JSON.parse(reader.result)}catch(e){toast('Esse arquivo não é um backup válido (JSON ilegível).');return}
+    const list=Array.isArray(data)?data:data&&data.tournaments;
+    if(!Array.isArray(list)){toast('Esse arquivo não é um backup do Chave Suíça.');return}
+    const good=list.filter(validTournament),bad=list.length-good.length;
+    if(!good.length){toast('Nenhum torneio válido no arquivo.');return}
+    const replace=good.filter(t=>S.list[t.id]).length,add=good.length-replace;
+    confirmBox('Importar backup?',
+      `${good.length} torneio${good.length===1?'':'s'} no arquivo: ${add} novo${add===1?'':'s'}${replace?` e ${replace} que já existe${replace===1?'':'m'} e ser${replace===1?'á':'ão'} substituído${replace===1?'':'s'} pela versão do backup`:''}. Torneios que não estão no arquivo continuam como estão.${bad?` ${bad} item${bad===1?'':'s'} inválido${bad===1?'':'s'} será${bad===1?'':'ão'} ignorado${bad===1?'':'s'}.`:''}`,
+      'Importar',async()=>{
+        let n=0,fail=0;
+        for(const raw of good){
+          const t=clone(raw);S.list[t.id]=t;
+          try{await S.backend.set(t.id,t);n++}catch(e){fail++}
+        }
+        render();
+        toast(fail?`${n} importados, ${fail} com erro. Tente importar de novo.`:`${n} torneio${n===1?'':'s'} importado${n===1?'':'s'}`);
+      });
+  };
+  reader.onerror=()=>toast('Não foi possível ler o arquivo.');
+  reader.readAsText(file);
+}
+function backupPanel(){
+  const n=Object.keys(S.list).length;
+  return `<div class="panel stack"><h3>Backup</h3>
+    <p class="note" style="margin:0">Baixe uma cópia de todos os torneios e resultados em um arquivo .json. Guarde em lugar seguro, por exemplo uma por mês. Para restaurar, importe o arquivo: os torneios do backup são adicionados ou substituem os de mesmo ID, e nada mais é apagado.</p>
+    <div class="row"><button class="btn" data-act="export" ${n?'':'disabled'}>Exportar backup</button>
+    ${S.canEdit?'<label class="btn" for="imp-file" tabindex="0">Importar backup</label><input type="file" id="imp-file" accept=".json,application/json" hidden>':''}</div></div>`;
+}
+
+// ---------- rendering ----------
+const statusChip=t=>{
+  if(t.status==='done') return '<span class="chip done">Finalizado</span>';
+  if(t.status==='top') return '<span class="chip live">Top cut</span>';
+  if(t.status==='swiss') return `<span class="chip live">Rodada ${t.rounds.length}/${t.plannedRounds}</span>`;
+  return '<span class="chip">Inscrições</span>';
+};
+function render(){
+  document.getElementById('nav-list').setAttribute('aria-current',String(S.view!=='rank'));
+  document.getElementById('nav-rank').setAttribute('aria-current',String(S.view==='rank'));
+  if(!S.loaded){$app.innerHTML=`<p class="muted">${S.slow?'Os torneios salvos ainda não carregaram. Verifique sua conexão.':'Carregando torneios…'}</p>`;return}
+  if(S.view==='t'&&cur()) $app.innerHTML=renderTournament(cur());
+  else if(S.view==='rank') $app.innerHTML=renderRanking();
+  else {S.view='list';$app.innerHTML=renderList()}
+}
+function storageNote(){
+  if(!S.canEdit) return '<p class="note">Os resultados atualizam sozinhos. Para criar torneios e registrar resultados, entre como organizador.</p>';
+  return '';
+}
+function renderList(){
+  const ts=Object.values(S.list).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.createdAt-a.createdAt);
+  const form=S.canEdit?`<form class="panel stack" id="new-form">
+      <h3>Novo torneio</h3>
+      <div class="row" style="align-items:flex-end">
+        <label class="f" style="flex:1 1 220px">Nome<input id="nt-name" required placeholder="Ex.: Liga Local, Etapa 3"></label>
+        <label class="f">Data<input id="nt-date" type="date" value="${new Date().toISOString().slice(0,10)}"></label>
+        <button class="btn primary" type="submit">Criar torneio</button>
+      </div></form>`:'';
+  if(!ts.length) return `<div class="stack">${form}<div class="panel empty">
+      <h2>Nenhum torneio ainda</h2>
+      <p class="muted">Crie um torneio, inscreva os jogadores e gere as rodadas. As partidas são pareadas por pontos, sem revanches, e a classificação usa OMW% e OOMW% como desempate.</p>
+      ${S.canEdit?'<button class="btn" data-act="sample">Criar torneio de exemplo (12 jogadores)</button>':''}
+    </div>${backupPanel()}${storageNote()}</div>`;
+  return `<div class="stack">${form}
+    <div class="row between"><h2>Torneios</h2><span class="muted small">${ts.length} no total</span></div>
+    <div class="grid-cards">${ts.map(t=>{
+      const champ=t.champion&&t.players.find(p=>p.id===t.champion);
+      return `<button class="panel tcard" data-act="open" data-id="${esc(t.id)}">
+        <div class="row between">${statusChip(t)}<span class="muted small num">${esc(fmtDate(t.date))}</span></div>
+        <span class="name">${esc(t.name)}</span>
+        <span class="muted small">${t.players.length} jogadores${champ?` · Campeão: <strong style="color:var(--ink)">${esc(champ.name)}</strong>`:''}</span>
+      </button>`}).join('')}</div>${backupPanel()}${storageNote()}</div>`;
+}
+function renderTournament(t){
+  const tabs=[['players','Jogadores'],['rounds','Rodadas'],['standings','Classificação']];
+  if(t.top||(t.cut&&t.status!=='setup')) tabs.push(['top','Top cut']);
+  if(!tabs.find(x=>x[0]===S.tab)) S.tab='players';
+  let body='';
+  if(S.tab==='players') body=renderPlayers(t);
+  else if(S.tab==='rounds') body=renderRounds(t);
+  else if(S.tab==='standings') body=renderStandings(t);
+  else body=renderTop(t);
+  return `<div class="stack">
+    <div><button class="btn ghost sm" data-act="nav" data-v="list">← Torneios</button></div>
+    <div class="row between"><div class="stack" style="gap:6px"><div class="row">${statusChip(t)}<span class="muted small num">${esc(fmtDate(t.date))}</span></div><h2>${esc(t.name)}</h2></div>
+      ${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div>
+    <div class="subnav" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join('')}</div>
+    ${body}</div>`;
+}
+function renderPlayers(t){
+  const rec=recommend(t.players.filter(p=>!p.dropped).length);
+  const st=computeStats(t);
+  const list=t.players.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{
+    const s=st[p.id];
+    let ctrl='';
+    if(S.canEdit&&t.status==='setup') ctrl=`<button class="btn ghost sm" data-act="rmplayer" data-id="${esc(p.id)}">Remover</button>`;
+    else if(S.canEdit&&t.status==='swiss') ctrl=`<button class="btn ghost sm" data-act="drop" data-id="${esc(p.id)}">${p.dropped?'Reativar':'Drop'}</button>`;
+    return `<div class="pr"><span>${p.dropped?`<s>${esc(p.name)}</s> <span class="chip">drop</span>`:esc(p.name)}</span>
+      <span class="row" style="gap:8px">${t.status!=='setup'?`<span class="muted small num">${s.w}-${s.l}-${s.t}</span>`:''}${ctrl}</span></div>`}).join('');
+  const add=S.canEdit&&t.status!=='done'?`<form class="panel stack" id="add-form">
+      <h3>${t.status==='setup'?'Inscrever jogadores':'Inscrição tardia'}</h3>
+      <label class="f">Um nome por linha<textarea id="ap-names" placeholder="Ana Ribeiro&#10;Bruno Tavares&#10;Carla Nunes"></textarea></label>
+      <div class="row"><button class="btn" type="submit">Adicionar</button>${t.status!=='setup'?'<span class="muted small">Entra com 0 pontos a partir da próxima rodada.</span>':''}</div></form>`:'';
+  const start=S.canEdit&&t.status==='setup'?`<div class="panel stack">
+      <h3>Estrutura</h3>
+      <p class="note" style="margin:0">Recomendado para ${t.players.length} jogadores: <strong>${rec.rounds} rodadas</strong>${rec.cut?` e <strong>top ${rec.cut}</strong>`:', sem top cut'}.</p>
+      <div class="row" style="align-items:flex-end">
+        <label class="f">Rodadas suíças<select id="st-rounds">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option ${n===rec.rounds?'selected':''}>${n}</option>`).join('')}</select></label>
+        <label class="f">Top cut<select id="st-cut">${[0,2,4,8,16,32].map(n=>`<option value="${n}" ${n===rec.cut?'selected':''}>${n?'Top '+n:'Sem corte'}</option>`).join('')}</select></label>
+        <button class="btn primary" data-act="start" ${t.players.length<2?'disabled':''}>Iniciar rodada 1</button>
+      </div></div>`:'';
+  return `<div class="two"><div class="stack">${start}${add}</div>
+    <div class="panel"><div class="row between" style="margin-bottom:6px"><h3>Inscritos</h3><span class="muted small num">${t.players.length}</span></div>
+    ${t.players.length?`<div class="players-list">${list}</div>`:'<p class="muted">Ninguém inscrito ainda.</p>'}</div></div>`;
+}
+function slip(t,m,ri,mi,st,editable){
+  const P=id=>t.players.find(p=>p.id===id)||{name:'?'};
+  const rec=id=>{const s=st[id];return s?`${s.w}-${s.l}-${s.t} · ${s.mp} pts`:''};
+  if(m.bye) return `<div class="slip byeslip"><div class="tbl"><small>Mesa</small>${m.table}</div>
+    <div class="side won"><span class="pn">${esc(P(m.p1).name)}</span><span class="rec">${rec(m.p1)}</span></div>
+    <div class="res"><span class="lbl">Bye · vitória</span></div><div class="side right"></div></div>`;
+  const cls=side=>!m.result?'':m.result==='tie'?'':m.result==='dl'?'lost':m.result===side?'won':'lost';
+  const b=(v,l,title)=>`<button data-act="res" data-r="${ri}" data-m="${mi}" data-v="${v}" aria-pressed="${m.result===v}" title="${title}">${l}</button>`;
+  const res=editable?`${b('p1','V','Vitória de '+esc(P(m.p1).name))}${b('tie','E','Empate')}${b('p2','V','Vitória de '+esc(P(m.p2).name))}${b('dl','DD','Derrota dupla')}`
+    :`<span class="lbl">${!m.result?'Em andamento':m.result==='tie'?'Empate':m.result==='dl'?'Derrota dupla':'Vitória'}</span>`;
+  return `<div class="slip"><div class="tbl"><small>Mesa</small>${m.table}</div>
+    <div class="side ${cls('p1')}"><span class="pn">${esc(P(m.p1).name)}</span><span class="rec">${rec(m.p1)}</span></div>
+    <div class="res">${res}</div>
+    <div class="side right ${cls('p2')}"><span class="pn">${esc(P(m.p2).name)}</span><span class="rec">${rec(m.p2)}</span></div></div>`;
+}
+function renderRounds(t){
+  if(!t.rounds.length) return `<div class="panel empty"><h3>Sem rodadas</h3><p class="muted">Inicie o torneio na aba Jogadores para gerar a rodada 1.</p></div>`;
+  if(S.round==null||S.round>=t.rounds.length||S.roundFor!==t.id){S.round=t.rounds.length-1;S.roundFor=t.id}
+  const ri=S.round,r=t.rounds[ri],isLast=ri===t.rounds.length-1;
+  // records shown are before this round
+  const st=computeStats({...t,rounds:t.rounds.slice(0,ri)});
+  const editable=S.canEdit&&isLast&&t.status==='swiss';
+  const reported=r.matches.filter(m=>m.result).length,total=r.matches.length;
+  const done=roundDone(r);
+  let next='';
+  if(editable){
+    const last=t.rounds.length>=t.plannedRounds;
+    const label=!last?`Gerar rodada ${t.rounds.length+1}`:t.cut?`Iniciar top ${t.cut}`:'Finalizar torneio';
+    next=`<div class="row"><button class="btn ghost sm" data-act="undo">Desfazer rodada ${t.rounds.length}</button>
+      <button class="btn primary" data-act="next" ${done?'':'disabled'}>${label}</button></div>`;
+  }
+  const sorted=r.matches.map((m,i)=>[m,i]).sort((a,b)=>a[0].table-b[0].table);
+  return `<div class="stack">
+    <div class="row between">
+      <div class="row">${t.rounds.map((_,i)=>`<button class="btn sm ${i===ri?'primary':''}" data-act="round" data-v="${i}">R${i+1}</button>`).join('')}</div>
+      ${next}
+    </div>
+    <div class="stack" style="gap:6px"><div class="row between"><h3>Rodada ${ri+1}</h3><span class="muted small num">${reported}/${total} resultados</span></div>
+    <div class="progress"><i style="width:${total?reported/total*100:0}%"></i></div></div>
+    ${editable?'<p class="note" style="margin:0">V marca a vitória do jogador daquele lado. E é empate (inclui ID), DD é derrota dupla.</p>':''}
+    <div class="slips">${sorted.map(([m,i])=>slip(t,m,ri,i,st,editable)).join('')}</div></div>`;
+}
+function renderStandings(t){
+  if(!t.rounds.length) return `<div class="panel empty"><h3>Sem classificação</h3><p class="muted">A classificação aparece depois da primeira rodada.</p></div>`;
+  const sw=standings(t);
+  const done=t.status==='done';
+  let rows;
+  if(done&&t.top){
+    const order=finalPlacings(t),st=computeStats(t);
+    rows=order.map((id,i)=>[i+1,st[id]]);
+  } else rows=sw.map((s,i)=>[i+1,s]);
+  const cutAt=!done&&t.cut&&t.status==='swiss'?Math.min(t.cut,sw.filter(s=>!s.dropped).length):0;
+  return `<div class="panel"><div class="row between" style="margin-bottom:8px"><h3>${done?'Resultado final':'Classificação'}</h3>
+    <span class="muted small">Pontos: vitória 3, empate 1. Desempate: OMW%, depois OOMW%.</span></div>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>Jogador</th><th class="r">Pts</th><th class="r">V-D-E</th><th class="r">OMW%</th><th class="r">OOMW%</th></tr></thead>
+    <tbody>${rows.map(([pos,s])=>`<tr class="${s.dropped?'dropped':''} ${cutAt&&pos===cutAt?'cut':''}">
+      <td class="pos">${pos}</td><td><span class="pname">${esc(s.name)}</span>${s.dropped?' <span class="chip">drop</span>':''}${t.champion===s.id?' <span class="chip done">Campeão</span>':''}</td>
+      <td class="r num"><strong>${s.mp}</strong></td><td class="r num">${s.w}-${s.l}-${s.t}</td>
+      <td class="r num">${pct(s.omw)}</td><td class="r num">${pct(s.oomw)}</td></tr>`).join('')}</tbody></table></div>
+    ${cutAt?`<p class="note">A linha tracejada marca o corte para o top ${cutAt}.</p>`:''}</div>`;
+}
+function renderTop(t){
+  if(!t.top) return `<div class="panel empty"><h3>Top ${t.cut}</h3><p class="muted">O top cut começa depois da última rodada suíça.</p></div>`;
+  const P=id=>t.players.find(p=>p.id===id)||{name:'?'};
+  const seed=id=>t.top.seeds.indexOf(id)+1;
+  const R=t.top.rounds;
+  const cols=R.map((r,ri)=>{
+    const editable=S.canEdit&&ri===R.length-1&&t.status==='top';
+    return `<div class="bcol"><h3>${topRoundName(r.matches.length)}</h3>${r.matches.map((m,mi)=>{
+      const cell=(id,side)=>{
+        const w=m.result===side;
+        const inner=`<span>${esc(P(id).name)}</span><span class="seed">#${seed(id)}</span>`;
+        return editable?`<button class="${w?'w':''}" data-act="topres" data-m="${mi}" data-v="${side}" aria-pressed="${w}" title="Marcar vitória">${inner}</button>`:`<div class="bp ${w?'w':''}">${inner}</div>`;
+      };
+      return `<div class="bm">${cell(m.p1,'p1')}${cell(m.p2,'p2')}</div>`}).join('')}</div>`;
+  }).join('');
+  const lastR=R[R.length-1];
+  const champ=t.champion?`<div class="bcol"><h3>Campeão</h3><div class="champ"><span class="chip done">1º lugar</span><div class="n">${esc(P(t.champion).name)}</div></div></div>`:'';
+  const btn=S.canEdit&&t.status==='top'?`<button class="btn primary" data-act="topnext" ${roundDone(lastR)?'':'disabled'}>${lastR.matches.length===1?'Finalizar torneio':'Avançar chave'}</button>`:'';
+  return `<div class="stack"><div class="row between"><h3>Top ${t.top.size} · eliminação simples</h3>${btn}</div>
+    ${S.canEdit&&t.status==='top'?'<p class="note" style="margin:0">Toque no nome do vencedor de cada partida.</p>':''}
+    <div class="bracket">${cols}${champ}</div></div>`;
+}
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const monthLabel=m=>{const [y,mm]=m.split('-');return `${MESES[+mm-1]||mm} de ${y}`};
+function renderRanking(){
+  const all=Object.values(S.list),doneAll=all.filter(t=>t.status==='done');
+  const months=[...new Set(doneAll.map(monthOf).filter(Boolean))].sort().reverse();
+  if(S.rkMonth===undefined) S.rkMonth=months[0]||'';
+  if(S.rkMonth&&!months.includes(S.rkMonth)) S.rkMonth=months[0]||'';
+  const rk=seasonRanking(all,S.rkMonth);
+  const nDone=doneAll.filter(t=>!S.rkMonth||monthOf(t)===S.rkMonth).length;
+  const picker=`<label class="f">Período<select id="rk-month">${months.map(m=>`<option value="${m}" ${m===S.rkMonth?'selected':''}>${esc(monthLabel(m))}</option>`).join('')}<option value="" ${!S.rkMonth?'selected':''}>Todo o período</option></select></label>`;
+  const legend=`<p class="note">Pontos de ranking por colocação em cada torneio finalizado: 1º 10 · 2º 8 · 3º–4º 6 · 5º–8º 4 · 9º–16º 3 · demais 1. O mês vem da data do torneio. Jogadores com o mesmo nome são somados juntos. Clique num jogador para ver os resultados dele.</p>`;
+  if(!rk.length) return `<div class="stack"><div class="row between" style="align-items:flex-end"><h2>Ranking</h2>${months.length?picker:''}</div><div class="panel empty"><h3>Ranking vazio</h3><p class="muted">O ranking soma os torneios finalizados. Termine um torneio para ver a tabela aqui.</p></div>${legend}</div>`;
+  const sel=S.rkPlayer&&rk.find(e=>e.key===S.rkPlayer);
+  const hist=sel?`<div class="panel stack"><div class="row between"><h3>Resultados de ${esc(sel.name)}</h3><button class="btn ghost sm" data-act="rkplayer" data-v="">Fechar</button></div>
+    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Torneio</th><th class="r">Colocação</th><th class="r">V-D-E</th><th class="r">Pts partida</th><th class="r">Pts ranking</th></tr></thead>
+    <tbody>${sel.history.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(h=>`<tr><td class="num">${esc(fmtDate(h.date))}</td><td>${esc(h.tname)}</td>
+      <td class="r num">${h.place}º <span class="muted small">de ${h.size}</span></td><td class="r num">${h.w}-${h.l}-${h.t}</td><td class="r num">${h.mp}</td><td class="r num"><strong>${h.pts}</strong></td></tr>`).join('')}</tbody></table></div></div>`:'';
+  return `<div class="stack"><div class="row between" style="align-items:flex-end"><div class="stack" style="gap:4px"><h2>Ranking ${S.rkMonth?esc(monthLabel(S.rkMonth)):'geral'}</h2><span class="muted small">${nDone} torneio${nDone===1?'':'s'} finalizado${nDone===1?'':'s'}</span></div>${picker}</div>
+    ${hist}
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>Jogador</th><th class="r">Pontos</th><th class="r">Torneios</th><th class="r">Títulos</th><th class="r">Melhor</th><th class="r">V-D-E</th></tr></thead>
+    <tbody>${rk.map((e,i)=>`<tr><td class="pos">${i+1}</td><td><button class="btn ghost sm" style="padding-left:0;color:var(--ink)" data-act="rkplayer" data-v="${esc(e.key)}">${esc(e.name)}</button></td><td class="r num"><strong>${e.pts}</strong></td><td class="r num">${e.events}</td>
+      <td class="r num">${e.titles||'–'}</td><td class="r num">${e.best}º</td><td class="r num">${e.w}-${e.l}-${e.t}</td></tr>`).join('')}</tbody></table></div></div>${legend}</div>`;
+}
+
+// ---------- events ----------
+document.addEventListener('click',ev=>{
+  const el=ev.target.closest('[data-act]');if(!el) return;
+  const a=el.dataset.act,v=el.dataset.v;
+  if(a==='nav'){S.view=v;render();return}
+  if(a==='login'){loginBox();return}
+  if(a==='logout'){S.sb.auth.signOut();return}
+  if(a==='open'){S.cur=el.dataset.id;S.view='t';S.tab=cur().status==='setup'?'players':cur().status==='top'?'top':cur().status==='done'?'standings':'rounds';S.round=null;render();return}
+  if(a==='tab'){S.tab=v;render();return}
+  if(a==='round'){S.round=+v;render();return}
+  if(a==='export'){exportBackup();return}
+  if(a==='rkplayer'){S.rkPlayer=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
+  if(!S.canEdit) return;
+  if(a==='sample'){newTournament('Torneio de exemplo','',SAMPLE);toast('Torneio de exemplo criado com jogadores fictícios');return}
+  if(a==='rmplayer'){edit(t=>{t.players=t.players.filter(p=>p.id!==el.dataset.id)});return}
+  if(a==='drop'){edit(t=>{const p=t.players.find(p=>p.id===el.dataset.id);p.dropped=!p.dropped});return}
+  if(a==='start'){
+    const rounds=+document.getElementById('st-rounds').value,cut=+document.getElementById('st-cut').value;
+    edit(t=>{t.plannedRounds=rounds;t.cut=cut;t.status='swiss';t.rounds=[{matches:pairNext(t)}]});
+    S.tab='rounds';S.round=null;render();return;
+  }
+  if(a==='res'){edit(t=>{const m=t.rounds[+el.dataset.r].matches[+el.dataset.m];m.result=m.result===v?null:v});return}
+  if(a==='undo'){
+    const t=cur();
+    confirmBox(`Desfazer rodada ${t.rounds.length}?`,'Os pareamentos e resultados desta rodada serão apagados.','Desfazer',()=>{
+      edit(t=>{t.rounds.pop();if(!t.rounds.length) t.status='setup'});S.round=null;if(!cur().rounds.length) S.tab='players';render();
+    });return;
+  }
+  if(a==='next'){
+    const t=cur();
+    if(t.rounds.length<t.plannedRounds){edit(t=>{t.rounds.push({matches:pairNext(t)})});S.round=null;render();return}
+    if(t.cut){
+      confirmBox(`Encerrar o suíço e iniciar o top ${t.cut}?`,'Os melhores colocados entram na chave de eliminação.','Iniciar top cut',()=>{
+        let ok=true;edit(t=>{ok=startTop(t);t.status=ok?'top':'done';if(!ok){t.champion=standings(t)[0]?.id||null;t.final=buildFinal(t)}});S.tab=ok?'top':'standings';render();
+      });return;
+    }
+    confirmBox('Finalizar torneio?','A classificação final entra no ranking.','Finalizar',()=>{
+      edit(t=>{t.status='done';t.champion=standings(t)[0]?.id||null;t.final=buildFinal(t)});S.tab='standings';render();
+    });return;
+  }
+  if(a==='topres'){edit(t=>{const m=t.top.rounds[t.top.rounds.length-1].matches[+el.dataset.m];m.result=m.result===v?null:v});return}
+  if(a==='topnext'){
+    edit(t=>{const champ=advanceTop(t);if(champ){t.champion=champ;t.status='done';t.final=buildFinal(t)}});
+    if(cur().status==='done') toast('Torneio finalizado');return;
+  }
+  if(a==='delete'){
+    const t=cur();
+    confirmBox(`Excluir "${t.name}"?`,'O torneio e seus resultados saem do ranking. Isso não pode ser desfeito.','Excluir',()=>{
+      S.view='list';removeTournament(t.id);
+    });return;
+  }
+});
+document.addEventListener('submit',ev=>{
+  ev.preventDefault();
+  if(!S.canEdit) return;
+  if(ev.target.id==='new-form'){newTournament(document.getElementById('nt-name').value.trim(),document.getElementById('nt-date').value);return}
+  if(ev.target.id==='add-form'){
+    const txt=document.getElementById('ap-names').value;let n=0;
+    edit(t=>{n=addPlayers(t,txt);if(!n) return false});
+    toast(n?`${n} jogador${n===1?'':'es'} adicionado${n===1?'':'s'}`:'Nenhum nome novo para adicionar');
+  }
+});
+document.addEventListener('change',ev=>{
+  if(ev.target.id==='rk-month'){S.rkMonth=ev.target.value;S.rkPlayer=null;render()}
+  if(ev.target.id==='imp-file'&&S.canEdit){const f=ev.target.files[0];ev.target.value='';if(f) importBackup(f)}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$modal.innerHTML) $modal.innerHTML='';
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('label[for="imp-file"]')){e.preventDefault();document.getElementById('imp-file').click()}
+});
+render();boot();
+</script>
+
+</body>
+</html>
