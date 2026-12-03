@@ -552,9 +552,11 @@ function loginBox(){
     <label class="f">E-mail<input id="lg-email" type="email" autocomplete="username" required></label>
     <label class="f">Senha<input id="lg-pass" type="password" autocomplete="current-password" required></label>
     <p class="err" id="lg-err" hidden></p>
-    <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" id="lg-no">Cancelar</button><button class="btn primary" type="submit" id="lg-ok">Entrar</button></div>
+    <div class="row" style="justify-content:space-between"><button class="btn ghost sm" type="button" id="lg-signup">Criar conta de organizador</button>
+    <span class="row"><button class="btn ghost" type="button" id="lg-no">Cancelar</button><button class="btn primary" type="submit" id="lg-ok">Entrar</button></span></div>
   </form></div>`;
   document.getElementById('lg-no').onclick=()=>{$modal.innerHTML=''};
+  document.getElementById('lg-signup').onclick=signupBox;
   document.getElementById('lg-email').focus();
   document.getElementById('login-form').onsubmit=async ev=>{
     ev.preventDefault();ev.stopPropagation();
@@ -564,6 +566,43 @@ function loginBox(){
     btn.disabled=false;
     if(error){err.textContent=/invalid/i.test(error.message)?'E-mail ou senha incorretos.':'Não foi possível entrar: '+error.message;err.hidden=false;return}
     $modal.innerHTML='';
+  };
+}
+function signupBox(){
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="su-t"><form class="panel stack" id="signup-form">
+    <h3 id="su-t">Criar conta de organizador</h3>
+    <p class="muted small" style="margin:0">Crie seu e-mail e senha. Depois, um organizador precisa liberar seu e-mail para você poder registrar torneios.</p>
+    <label class="f">E-mail<input id="su-email" type="email" autocomplete="username" required></label>
+    <label class="f">Senha (mínimo 6 caracteres)<input id="su-pass" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="f">Repita a senha<input id="su-pass2" type="password" autocomplete="new-password" minlength="6" required></label>
+    <p class="err" id="su-err" hidden></p>
+    <p class="note" id="su-ok" hidden style="margin:0"></p>
+    <div class="row" style="justify-content:space-between"><button class="btn ghost sm" type="button" id="su-back">Já tenho conta</button>
+    <span class="row"><button class="btn ghost" type="button" id="su-no">Fechar</button><button class="btn primary" type="submit" id="su-go">Criar conta</button></span></div>
+  </form></div>`;
+  document.getElementById('su-no').onclick=()=>{$modal.innerHTML=''};
+  document.getElementById('su-back').onclick=loginBox;
+  document.getElementById('su-email').focus();
+  document.getElementById('signup-form').onsubmit=async ev=>{
+    ev.preventDefault();ev.stopPropagation();
+    const err=document.getElementById('su-err'),ok=document.getElementById('su-ok'),btn=document.getElementById('su-go');
+    const email=document.getElementById('su-email').value.trim(),pass=document.getElementById('su-pass').value;
+    err.hidden=true;ok.hidden=true;
+    if(pass!==document.getElementById('su-pass2').value){err.textContent='As senhas não são iguais.';err.hidden=false;return}
+    btn.disabled=true;
+    const {data,error}=await S.sb.auth.signUp({email,password:pass,options:{emailRedirectTo:location.origin+location.pathname}});
+    btn.disabled=false;
+    if(error){
+      const msg=error.message||'';
+      err.textContent=/not allowed|disabled/i.test(msg)?'A criação de contas está desligada. Peça ao organizador para ligar "Allow new users to sign up" no Supabase.'
+        :/already/i.test(msg)?'Já existe uma conta com esse e-mail. Use "Já tenho conta" para entrar.'
+        :/password/i.test(msg)?'Senha fraca. Use pelo menos 6 caracteres.'
+        :'Não foi possível criar a conta: '+msg;
+      err.hidden=false;return;
+    }
+    if(data&&data.session){$modal.innerHTML='';toast('Conta criada. Peça a um organizador para liberar seu e-mail.');return}
+    ok.textContent=`Conta criada. Enviamos um e-mail de confirmação para ${email}. Clique no link do e-mail, volte aqui e entre com sua senha. Um organizador ainda precisa liberar seu e-mail.`;
+    ok.hidden=false;btn.hidden=true;
   };
 }
 async function boot(){
@@ -729,7 +768,7 @@ function renderTournament(t){
   return `<div class="stack">
     <div><button class="btn ghost sm" data-act="nav" data-v="list">← Torneios</button></div>
     <div class="row between"><div class="stack" style="gap:6px"><div class="row">${statusChip(t)}<span class="muted small num">${esc(fmtDate(t.date))}</span></div><h2>${esc(t.name)}</h2></div>
-      <div class="row">${currentRound(t)?`<button class="btn primary" data-act="report">Registrar meu resultado</button>`:''}${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div></div>
+      <div class="row">${currentRound(t)?`<button class="btn primary" data-act="report">Registrar meu resultado</button>`:''}${S.canEdit&&t.status==='done'?`<button class="btn sm" data-act="reopen">Reabrir torneio</button>`:''}${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div></div>
     <div class="subnav" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join('')}</div>
     ${body}</div>`;
 }
@@ -794,6 +833,7 @@ function renderRounds(t){
     const last=t.rounds.length>=t.plannedRounds;
     const label=!last?`Gerar rodada ${t.rounds.length+1}`:t.cut?`Iniciar top ${t.cut}`:'Finalizar torneio';
     next=`<div class="row"><button class="btn ghost sm" data-act="undo">Desfazer rodada ${t.rounds.length}</button>
+      <button class="btn sm" data-act="endnow">Encerrar torneio agora</button>
       <button class="btn primary" data-act="next" ${done?'':'disabled'}>${label}</button></div>`;
   }
   const sorted=r.matches.map((m,i)=>[m,i]).sort((a,b)=>a[0].table-b[0].table);
@@ -843,7 +883,7 @@ function renderTop(t){
   }).join('');
   const lastR=R[R.length-1];
   const champ=t.champion?`<div class="bcol"><h3>Campeão</h3><div class="champ"><span class="chip done">1º lugar</span><div class="n">${esc(P(t.champion).name)}</div></div></div>`:'';
-  const btn=S.canEdit&&t.status==='top'?`<button class="btn primary" data-act="topnext" ${roundDone(lastR)?'':'disabled'}>${lastR.matches.length===1?'Finalizar torneio':'Avançar chave'}</button>`:'';
+  const btn=S.canEdit&&t.status==='top'?`<div class="row"><button class="btn sm" data-act="endnow">Encerrar torneio agora</button><button class="btn primary" data-act="topnext" ${roundDone(lastR)?'':'disabled'}>${lastR.matches.length===1?'Finalizar torneio':'Avançar chave'}</button></div>`:'';
   return `<div class="stack"><div class="row between"><h3>Top ${t.top.size} · eliminação simples</h3>${btn}</div>
     ${S.canEdit&&t.status==='top'?'<p class="note" style="margin:0">Toque no nome do vencedor de cada partida.</p>':''}
     <div class="bracket">${cols}${champ}</div></div>`;
@@ -886,6 +926,23 @@ document.addEventListener('click',ev=>{
   if(a==='rkplayer'){S.rkPlayer=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
   if(a==='report'){reportBox(cur());return}
   if(!S.canEdit) return;
+  if(a==='endnow'){
+    const t=cur(),R=currentRound(t),pend=R?R.matches.filter(m=>!m.result).length:0;
+    confirmBox('Encerrar o torneio agora?',
+      `${pend?`${pend} partida${pend===1?'':'s'} sem resultado não ${pend===1?'conta':'contam'}. `:''}${t.status==='top'?'O top cut termina como está e quem ainda não foi eliminado fica na ordem da classificação.':'As rodadas que faltam não são jogadas.'} A classificação atual vira o resultado final e entra no ranking.`,
+      'Encerrar',()=>{
+        edit(t=>{t.status='done';t.final=buildFinal(t);t.champion=t.final[0]?t.final[0].playerId:null});
+        S.tab='standings';render();toast('Torneio encerrado');
+      });
+    return;
+  }
+  if(a==='reopen'){
+    confirmBox('Reabrir o torneio?','Ele sai do ranking até ser encerrado de novo. Você poderá corrigir os resultados da última rodada e encerrar outra vez.','Reabrir',()=>{
+      edit(t=>{t.status=t.top?'top':t.rounds.length?'swiss':'setup';delete t.final;t.champion=null});
+      S.tab=cur().status==='top'?'top':'rounds';S.round=null;render();toast('Torneio reaberto');
+    });
+    return;
+  }
   if(a==='rostergen'){document.getElementById('rf-pin').value=newPin();return}
   if(a==='rostersave'){
     const r=S.roster.find(r=>r.name_key===v),inp=[...document.querySelectorAll('.rpin')].find(i=>i.dataset.key===v);

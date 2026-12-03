@@ -82,5 +82,12 @@ Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registra
 
 ## Bom saber
 - **Plano grátis do Supabase pausa o projeto depois de 7 dias sem nenhum acesso.** Os dados não somem: basta entrar no painel do Supabase e clicar em **Restore project**. Se a liga tem torneio toda semana, isso não costuma acontecer.
-- Para adicionar um organizador: rode no SQL Editor `insert into public.organizers (email) values ('novo@email.com');` e crie o usuário dele em **Authentication → Users**.
+- Para adicionar um organizador que cria a própria senha:
+  1. No Supabase, **Authentication → URL Configuration → Site URL**: coloque o endereço do site (ex.: `https://gabrielmesquitaa.github.io/Liga-Topdeck/`). É para lá que o e-mail de confirmação leva.
+  2. **Authentication → Sign In / Providers**: ligue **Allow new users to sign up**.
+  3. A pessoa abre o site → **Entrar como organizador** → **Criar conta de organizador**, cria e-mail e senha e confirma pelo e-mail que recebe.
+  4. No **SQL Editor**: `insert into public.organizers (email) values ('email.dela@exemplo.com');`
+  5. Desligue de novo **Allow new users to sign up**.
+- Encerrar antes da hora: **Encerrar torneio agora** (aba Rodadas ou Top cut). Partidas sem resultado e rodadas que faltam não contam.
+- Corrigir um torneio já encerrado: **Reabrir torneio**, corrija a última rodada e encerre de novo. Enquanto está reaberto, ele sai do ranking.
 - Para remover: `delete from public.organizers where email = 'email@x.com';`
