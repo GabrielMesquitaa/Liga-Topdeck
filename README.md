@@ -35,6 +35,10 @@ Os arquivos:
 
 Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registrar o resultado da própria partida na rodada atual.
 
+### 2c. Jogadores fixos com PIN próprio
+1. No **SQL Editor**, abra uma **New query**.
+2. Copie todo o arquivo `supabase-fixos.sql`, cole e clique em **Run**.
+
 ### 3. Criar o login dos organizadores
 1. Menu **Authentication** → **Users** → **Add user** → **Create new user**.
 2. Use o mesmo e-mail que você colocou no SQL, crie uma senha e marque **Auto Confirm User**.
@@ -64,6 +68,11 @@ Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registra
 - Organizador: abre o site, **Entrar como organizador**, cria o torneio e lança os resultados. Quem estiver com o site aberto vê tudo atualizar na hora.
 - Jogadores: só abrem o link. Não precisam de conta.
 - **PIN dos jogadores:** na aba **Jogadores** de cada torneio, o organizador vê um PIN de 6 números ao lado de cada nome (botão **Copiar PINs** copia a lista toda para mandar no grupo ou imprimir). Cada jogador recebe só o seu.
+- **Jogadores fixos:** no menu **Jogadores fixos** (só aparece para organizadores) você cadastra os jogadores da casa com um PIN de 4 a 6 números que você escolhe (ou clica em **Gerar PIN**).
+  - Todo torneio novo já começa com os jogadores fixos inscritos. Quem faltou, você remove antes de iniciar a rodada 1.
+  - Se tirou alguém e ele chegou depois, ele aparece como botão **+ Nome** no quadro de inscrição.
+  - O jogador fixo usa sempre o mesmo PIN, em todos os torneios. Se você mudar o PIN dele, o novo vale também nos torneios em andamento.
+  - Quem não é fixo continua recebendo um PIN aleatório de 6 números em cada torneio.
 - **Jogador registrando resultado:** no torneio, botão **Registrar meu resultado** → escolhe o nome, digita o PIN → **Eu venci / Empate / Eu perdi**. O site lembra o PIN no celular dele para as próximas rodadas.
   - Se os dois jogadores reportam o mesmo resultado, a mesa aparece como **Confirmado pelos dois jogadores**.
   - Se reportam resultados diferentes, aparece **Divergência** em vermelho e a próxima rodada fica bloqueada até o organizador clicar no resultado certo.

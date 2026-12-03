@@ -138,6 +138,7 @@ body{margin:0}
     <nav class="main" aria-label="Seções">
       <button id="nav-list" data-act="nav" data-v="list">Torneios</button>
       <button id="nav-rank" data-act="nav" data-v="rank">Ranking</button>
+      <button id="nav-roster" data-act="nav" data-v="roster" hidden>Jogadores fixos</button>
     </nav>
     <div id="auth"></div>
   </div>
@@ -383,11 +384,18 @@ async function ensurePins(id){
     if(error) throw error;
     const map={};for(const r of data) map[r.player_id]=r.pin;
     const t=S.list[id];
-    const missing=(t?t.players:[]).filter(p=>!map[p.id]).map(p=>({tournament_id:id,player_id:p.id,pin:newPin()}));
-    if(missing.length){
-      const {error:e2}=await S.sb.from('player_pins').insert(missing);
+    if(S.roster===null) await loadRoster();
+    // Fixed players always use their own PIN; everyone else gets a random one
+    const rows=[];
+    for(const p of (t?t.players:[])){
+      const fixed=rosterPin(p.name);
+      if(!map[p.id]) rows.push({tournament_id:id,player_id:p.id,pin:fixed||newPin()});
+      else if(fixed&&map[p.id]!==fixed&&t.status!=='done') rows.push({tournament_id:id,player_id:p.id,pin:fixed});
+    }
+    if(rows.length){
+      const {error:e2}=await S.sb.from('player_pins').upsert(rows);
       if(e2) throw e2;
-      for(const r of missing) map[r.player_id]=r.pin;
+      for(const r of rows) map[r.player_id]=r.pin;
     }
     S.pins[id]=map;
   }catch(e){S.pinErr[id]=true}
@@ -440,7 +448,7 @@ function reportBox(t){
     $err.hidden=true;
     const player=$p.value,pin=$pin.value.trim();
     if(!player){$err.textContent='Escolha o seu nome.';$err.hidden=false;return}
-    if(!/^\d{6}$/.test(pin)){$err.textContent='O PIN tem 6 números.';$err.hidden=false;return}
+    if(!/^\d{4,6}$/.test(pin)){$err.textContent='O PIN tem de 4 a 6 números.';$err.hidden=false;return}
     document.querySelectorAll('#rp-btns button').forEach(x=>x.disabled=true);
     const {data,error}=await S.sb.rpc('report_result',{p_tournament:t.id,p_player:player,p_pin:pin,p_outcome:b.dataset.out});
     document.querySelectorAll('#rp-btns button').forEach(x=>x.disabled=false);
@@ -458,13 +466,75 @@ function onData(o,meta){
   else S.loaded=true;
   render();
 }
+// ---------- fixed players (roster) ----------
+S.roster=null;S.rosterErr=false;
+const rosterPin=name=>{const r=S.roster&&S.roster.find(r=>r.name_key===normName(name));return r?r.pin:null};
+async function loadRoster(){
+  if(!S.canEdit||!S.sb) return;
+  try{
+    const {data,error}=await S.sb.from('roster').select('name_key,name,pin').order('name');
+    if(error) throw error;
+    S.roster=data||[];S.rosterErr=false;
+  }catch(e){S.roster=[];S.rosterErr=true}
+  render();
+}
+async function syncPins(key,pin){
+  const rows=[];
+  for(const t of Object.values(S.list)){
+    if(t.status==='done') continue;
+    const p=t.players.find(p=>normName(p.name)===key);
+    if(p){rows.push({tournament_id:t.id,player_id:p.id,pin});if(S.pins[t.id]) S.pins[t.id][p.id]=pin}
+  }
+  if(rows.length){const {error}=await S.sb.from('player_pins').upsert(rows);if(error) toast('PIN salvo, mas não foi possível atualizar os torneios em andamento.')}
+}
+async function saveRoster(name,pin){
+  name=(name||'').trim();pin=(pin||'').trim();
+  if(!name){toast('Escreva o nome do jogador.');return false}
+  if(!/^\d{4,6}$/.test(pin)){toast('O PIN precisa ter de 4 a 6 números.');return false}
+  const key=normName(name),row={name_key:key,name,pin};
+  const {error}=await S.sb.from('roster').upsert(row);
+  if(error){toast('Não foi possível salvar. Confira se o arquivo supabase-fixos.sql foi rodado no Supabase.');return false}
+  const i=S.roster.findIndex(r=>r.name_key===key);
+  if(i>=0) S.roster[i]=row;else S.roster.push(row);
+  S.roster.sort((a,b)=>a.name.localeCompare(b.name));
+  await syncPins(key,pin);
+  toast(`${name} salvo como jogador fixo`);render();
+  return true;
+}
+async function removeRoster(key){
+  const {error}=await S.sb.from('roster').delete().eq('name_key',key);
+  if(error){toast('Não foi possível remover.');return}
+  S.roster=S.roster.filter(r=>r.name_key!==key);render();
+}
+function renderRoster(){
+  const intro=`<p class="note" style="margin:0">Jogadores fixos entram automaticamente em todo torneio novo (quem faltar, você remove antes de iniciar) e usam sempre o mesmo PIN, definido aqui. Quem não está nesta lista continua recebendo um PIN aleatório de 6 números em cada torneio. O PIN fixo tem de 4 a 6 números e só os organizadores veem.</p>`;
+  const form=`<form class="panel stack" id="roster-form"><h3>Adicionar jogador fixo</h3>
+    <div class="row" style="align-items:flex-end">
+      <label class="f" style="flex:1 1 200px">Nome<input id="rf-name" autocomplete="off" required></label>
+      <label class="f">PIN<input id="rf-pin" inputmode="numeric" autocomplete="off" maxlength="6" required style="width:9ch"></label>
+      <button type="button" class="btn" data-act="rostergen">Gerar PIN</button>
+      <button class="btn primary" type="submit">Salvar</button>
+    </div></form>`;
+  let list;
+  if(S.roster===null) list='<p class="muted">Carregando…</p>';
+  else if(S.rosterErr) list='<p class="err">Não foi possível carregar os jogadores fixos. Confira se o arquivo supabase-fixos.sql foi rodado no Supabase.</p>';
+  else if(!S.roster.length) list='<p class="muted">Nenhum jogador fixo ainda. Adicione o primeiro acima.</p>';
+  else list=`<div class="tablewrap"><table><thead><tr><th>Jogador</th><th>PIN</th><th></th></tr></thead><tbody>${S.roster.map(r=>`<tr>
+      <td>${esc(r.name)}</td>
+      <td><input class="rpin num" data-key="${esc(r.name_key)}" value="${esc(r.pin)}" inputmode="numeric" maxlength="6" aria-label="PIN de ${esc(r.name)}" style="width:9ch"></td>
+      <td class="r"><span class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm" data-act="rostersave" data-v="${esc(r.name_key)}">Salvar PIN</button><button class="btn ghost sm danger" data-act="rosterdel" data-v="${esc(r.name_key)}">Remover</button></span></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="stack"><div class="row between"><h2>Jogadores fixos</h2><span class="muted small num">${S.roster?S.roster.length:''}</span></div>${intro}${form}<div class="panel">${list}</div></div>`;
+}
+
 // ---------- organizer login ----------
 async function setSession(session,justSignedIn){
   S.user=session&&session.user||null;
   let org=false;
   if(S.user){try{const {data,error}=await S.sb.rpc('is_organizer');org=!error&&data===true}catch(e){}}
   S.canEdit=org;
+  S.roster=null;S.rosterErr=false;
   renderAuth();render();
+  if(org) loadRoster();
   if(S.user&&!org) toast('Esta conta não está na lista de organizadores. Modo somente leitura.');
   else if(org&&justSignedIn) toast('Você entrou como organizador');
 }
@@ -516,7 +586,7 @@ const cur=()=>S.list[S.cur];
 function edit(fn){const t=clone(cur());if(fn(t)!==false) persist(t)}
 function newTournament(name,date,players){
   const t={id:uid(),name:name||'Torneio sem nome',date:date||new Date().toISOString().slice(0,10),status:'setup',
-    players:(players||[]).map(n=>({id:uid(),name:n,dropped:false})),rounds:[],plannedRounds:null,cut:null,top:null,champion:null,createdAt:Date.now()};
+    players:(players||(S.roster||[]).map(r=>r.name)).map(n=>({id:uid(),name:n,dropped:false})),rounds:[],plannedRounds:null,cut:null,top:null,champion:null,createdAt:Date.now()};
   persist(t);S.cur=t.id;S.view='t';S.tab='players';render();
 }
 const SAMPLE=['Ana Ribeiro','Bruno Tavares','Carla Nunes','Diego Moraes','Elisa Prado','Felipe Duarte','Gabi Lins','Heitor Campos','Iara Souza','João Pedro Lima','Karina Melo','Lucas Freitas'];
@@ -608,11 +678,15 @@ const statusChip=t=>{
   return '<span class="chip">Inscrições</span>';
 };
 function render(){
-  document.getElementById('nav-list').setAttribute('aria-current',String(S.view!=='rank'));
+  if(S.view==='roster'&&!S.canEdit) S.view='list';
+  document.getElementById('nav-list').setAttribute('aria-current',String(S.view!=='rank'&&S.view!=='roster'));
   document.getElementById('nav-rank').setAttribute('aria-current',String(S.view==='rank'));
+  document.getElementById('nav-roster').setAttribute('aria-current',String(S.view==='roster'));
+  document.getElementById('nav-roster').hidden=!S.canEdit;
   if(!S.loaded){$app.innerHTML=`<p class="muted">${S.slow?'Os torneios salvos ainda não carregaram. Verifique sua conexão.':'Carregando torneios…'}</p>`;return}
   if(S.view==='t'&&cur()) $app.innerHTML=renderTournament(cur());
   else if(S.view==='rank') $app.innerHTML=renderRanking();
+  else if(S.view==='roster') $app.innerHTML=renderRoster();
   else {S.view='list';$app.innerHTML=renderList()}
 }
 function storageNote(){
@@ -670,10 +744,12 @@ function renderPlayers(t){
     let ctrl=pinOf(p.id);
     if(S.canEdit&&t.status==='setup') ctrl+=`<button class="btn ghost sm" data-act="rmplayer" data-id="${esc(p.id)}">Remover</button>`;
     else if(S.canEdit&&t.status==='swiss') ctrl+=`<button class="btn ghost sm" data-act="drop" data-id="${esc(p.id)}">${p.dropped?'Reativar':'Drop'}</button>`;
-    return `<div class="pr"><span>${p.dropped?`<s>${esc(p.name)}</s> <span class="chip">drop</span>`:esc(p.name)}</span>
+    return `<div class="pr"><span>${p.dropped?`<s>${esc(p.name)}</s> <span class="chip">drop</span>`:esc(p.name)}${S.canEdit&&rosterPin(p.name)?' <span class="chip">fixo</span>':''}</span>
       <span class="row" style="gap:8px">${t.status!=='setup'?`<span class="muted small num">${s.w}-${s.l}-${s.t}</span>`:''}${ctrl}</span></div>`}).join('');
   const add=S.canEdit&&t.status!=='done'?`<form class="panel stack" id="add-form">
       <h3>${t.status==='setup'?'Inscrever jogadores':'Inscrição tardia'}</h3>
+      ${(()=>{const miss=(S.roster||[]).filter(r=>!t.players.some(p=>normName(p.name)===r.name_key));
+        return miss.length?`<div class="stack" style="gap:6px"><span class="muted small">Jogadores fixos fora deste torneio</span><div class="row" style="gap:6px">${miss.map(r=>`<button type="button" class="btn sm" data-act="addfixed" data-v="${esc(r.name)}">+ ${esc(r.name)}</button>`).join('')}${miss.length>1?'<button type="button" class="btn sm primary" data-act="addallfixed">Adicionar todos</button>':''}</div></div>`:''})()}
       <label class="f">Um nome por linha<textarea id="ap-names" placeholder="Ana Ribeiro&#10;Bruno Tavares&#10;Carla Nunes"></textarea></label>
       <div class="row"><button class="btn" type="submit">Adicionar</button>${t.status!=='setup'?'<span class="muted small">Entra com 0 pontos a partir da próxima rodada.</span>':''}</div></form>`:'';
   const start=S.canEdit&&t.status==='setup'?`<div class="panel stack">
@@ -810,6 +886,24 @@ document.addEventListener('click',ev=>{
   if(a==='rkplayer'){S.rkPlayer=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
   if(a==='report'){reportBox(cur());return}
   if(!S.canEdit) return;
+  if(a==='rostergen'){document.getElementById('rf-pin').value=newPin();return}
+  if(a==='rostersave'){
+    const r=S.roster.find(r=>r.name_key===v),inp=[...document.querySelectorAll('.rpin')].find(i=>i.dataset.key===v);
+    if(r&&inp) saveRoster(r.name,inp.value);
+    return;
+  }
+  if(a==='rosterdel'){
+    const r=S.roster.find(r=>r.name_key===v);if(!r) return;
+    confirmBox(`Remover ${r.name} dos jogadores fixos?`,'Ele deixa de entrar automaticamente nos torneios novos. Torneios e resultados que já existem não mudam.','Remover',()=>removeRoster(v));
+    return;
+  }
+  if(a==='addfixed'||a==='addallfixed'){
+    const t0=cur();
+    const names=a==='addfixed'?[v]:(S.roster||[]).filter(r=>!t0.players.some(p=>normName(p.name)===r.name_key)).map(r=>r.name);
+    let n=0;edit(t=>{n=addPlayers(t,names.join('\n'));if(!n) return false});
+    if(n) toast(`${n} jogador${n===1?'':'es'} fixo${n===1?'':'s'} adicionado${n===1?'':'s'}`);
+    return;
+  }
   if(a==='copypins'){
     const t=cur(),pm=S.pins[t.id]||{};
     const txt=`${t.name} — PINs\n`+t.players.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`${p.name}: ${pm[p.id]||'(gerando)'}`).join('\n');
@@ -858,6 +952,10 @@ document.addEventListener('click',ev=>{
 document.addEventListener('submit',ev=>{
   ev.preventDefault();
   if(!S.canEdit) return;
+  if(ev.target.id==='roster-form'){
+    saveRoster(document.getElementById('rf-name').value,document.getElementById('rf-pin').value);
+    return;
+  }
   if(ev.target.id==='new-form'){newTournament(document.getElementById('nt-name').value.trim(),document.getElementById('nt-date').value);return}
   if(ev.target.id==='add-form'){
     const txt=document.getElementById('ap-names').value;let n=0;
