@@ -147,6 +147,22 @@ body{margin:0}
 .slip .info{grid-column:1 / -1;font-size:12px;color:var(--muted);padding:6px 12px;border-top:1px solid var(--line)}
 .bm .info{font-size:12px;color:var(--muted);padding:6px 10px}
 .info.bad{color:var(--bad);font-weight:600}
+/* Decks e meta */
+.overlay .panel.wide{max-width:680px;max-height:calc(100vh - 32px);overflow:auto}
+.deckgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.deckgrid h4{margin:0 0 6px;font:400 16px var(--f-display,inherit);display:flex;justify-content:space-between;gap:8px}
+.deckgrid h4 span{font:500 13px var(--f-mono);color:var(--muted)}
+.cardline{display:flex;gap:8px;font-size:14px;padding:2px 0;border-bottom:1px dashed var(--line)}
+.cardline .q{font-family:var(--f-mono);font-weight:500;color:var(--accent);min-width:2.2ch;text-align:right}
+.arch{display:inline-block;font-weight:700;color:var(--ink)}
+.chip.arch-chip{background:var(--soft);color:var(--ink);text-transform:none;letter-spacing:0;font-size:12px}
+.sharebar{display:flex;align-items:center;gap:8px;min-width:140px}
+.sharebar .bar{flex:1;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.sharebar .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--orange),var(--win))}
+.deckrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.deckrow .who{display:flex;flex-direction:column;gap:2px;min-width:0}
+.metasum{display:flex;flex-wrap:wrap;gap:6px}
+tr.sel td{background:var(--soft)}
 /* Fundo animado (fica atrás do conteúdo; o cabeçalho cobre) */
 .fx{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 .fx i{position:absolute;top:0;display:block;opacity:var(--o,.16);animation:fx-up var(--d,26s) linear var(--w,0s) infinite}
@@ -166,6 +182,7 @@ body{margin:0}
     <nav class="main" aria-label="Seções">
       <button id="nav-list" data-act="nav" data-v="list">Torneios</button>
       <button id="nav-rank" data-act="nav" data-v="rank">Ranking</button>
+      <button id="nav-meta" data-act="nav" data-v="meta">Meta</button>
       <button id="nav-roster" data-act="nav" data-v="roster" hidden>Jogadores fixos</button>
     </nav>
     <div id="auth"></div>
@@ -428,7 +445,7 @@ async function flush(id){
 }
 async function removeTournament(id){
   delete S.list[id];render();
-  try{await S.backend.del(id);await S.sb.from('player_pins').delete().eq('tournament_id',id)}catch(e){toast('Não foi possível excluir.')}
+  try{await S.backend.del(id);await S.sb.from('player_pins').delete().eq('tournament_id',id);await S.sb.from('decklists').delete().eq('tournament_id',id);for(const k of Object.keys(S.decks)) if(S.decks[k].tournament_id===id) delete S.decks[k]}catch(e){toast('Não foi possível excluir.')}
 }
 
 // ---------- player PINs and self-reporting ----------
@@ -584,6 +601,219 @@ function renderRoster(){
   return `<div class="stack"><div class="row between"><h2>Jogadores fixos</h2><span class="muted small num">${S.roster?S.roster.length:''}</span></div>${intro}${form}<div class="panel">${list}</div></div>`;
 }
 
+// ---------- deck lists and meta ----------
+S.decks={};S.decksErr=false;S.decksLoaded=false;S.metaArch=null;
+const dkey=(tid,pid)=>tid+'|'+pid;
+const deckOf=(tid,pid)=>S.decks[dkey(tid,pid)]||null;
+async function loadDecks(){
+  try{
+    const {data,error}=await S.sb.from('decklists').select('tournament_id,player_id,player_name,archetype,list,updated_at');
+    if(error) throw error;
+    const o={};for(const r of data||[]) o[dkey(r.tournament_id,r.player_id)]=r;
+    S.decks=o;S.decksErr=false;
+  }catch(e){S.decksErr=true}
+  S.decksLoaded=true;render();
+}
+function subscribeDecks(){
+  S.sb.channel('decklists-live').on('postgres_changes',{event:'*',schema:'public',table:'decklists'},p=>{
+    if(p.eventType==='DELETE'){const o=p.old||{};if(o.tournament_id) delete S.decks[dkey(o.tournament_id,o.player_id)]}
+    else if(p.new&&p.new.tournament_id) S.decks[dkey(p.new.tournament_id,p.new.player_id)]=p.new;
+    render();
+  }).subscribe();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) loadDecks()});
+}
+// Reads the usual export format: section headers ("Pokémon: 12") and lines "4 Card Name SET 123"
+function parseList(text){
+  const groups=[];let g=null,total=0;
+  for(const raw of String(text||'').split(/\r?\n/)){
+    const line=raw.trim();if(!line||/^total/i.test(line)) continue;
+    const m=line.match(/^(\d{1,2})x?\s+(.+)$/i);
+    if(m){if(!g){g={name:'Cartas',cards:[],n:0};groups.push(g)}const n=+m[1];g.cards.push([n,m[2]]);g.n+=n;total+=n;continue}
+    g={name:line.replace(/^#+\s*/,'').replace(/[:\-–]?\s*\(?\d*\)?\s*$/,'').trim()||'Cartas',cards:[],n:0};groups.push(g);
+  }
+  return {groups:groups.filter(x=>x.cards.length),total};
+}
+function knownArchetypes(){
+  const m={};for(const d of Object.values(S.decks)){const k=normName(d.archetype);if(!m[k]||m[k].u<d.updated_at) m[k]={n:d.archetype,u:d.updated_at}}
+  return Object.values(m).map(x=>x.n).sort((a,b)=>a.localeCompare(b));
+}
+function lastDeckOfName(name,exceptTid){
+  const k=normName(name);
+  return Object.values(S.decks).filter(d=>normName(d.player_name)===k&&d.tournament_id!==exceptTid)
+    .sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0]||null;
+}
+function metaStats(month){
+  const A={};let entries=0;const tids=new Set();
+  const get=d=>{const k=normName(d.archetype);const a=A[k]=A[k]||{key:k,name:d.archetype,u:'',n:0,w:0,l:0,t:0,tops:0,titles:0,best:Infinity,decks:[],vs:{}};
+    if(String(d.updated_at)>a.u){a.u=String(d.updated_at);a.name=d.archetype}return a};
+  for(const t of Object.values(S.list)){
+    if(month&&monthOf(t)!==month) continue;
+    const dk=id=>deckOf(t.id,id);
+    if(!t.players.some(p=>dk(p.id))) continue;
+    tids.add(t.id);
+    const place={};if(t.status==='done') for(const r of finalOf(t)) place[r.playerId]=r.place;
+    const tops=new Set(t.top?t.top.seeds:[]);
+    for(const p of t.players){
+      const d=dk(p.id);if(!d) continue;const a=get(d);a.n++;entries++;
+      if(tops.has(p.id)) a.tops++;
+      if(t.status==='done'&&t.champion===p.id) a.titles++;
+      if(place[p.id]) a.best=Math.min(a.best,place[p.id]);
+      a.decks.push({t,p,d,place:place[p.id]||null});
+    }
+    const ms=t.rounds.flatMap(r=>r.matches).concat(t.top?t.top.rounds.flatMap(r=>r.matches):[]);
+    for(const m of ms){
+      if(!m.result||!m.p2) continue;
+      const d1=dk(m.p1),d2=dk(m.p2);
+      const out=side=>m.result==='tie'?'t':m.result===side?'w':'l';
+      for(const [d,o,res] of [[d1,d2,out('p1')],[d2,d1,out('p2')]]){
+        if(!d) continue;const a=get(d);
+        if(o&&normName(o.archetype)===a.key) continue; // mirror matches don't count
+        a[res]++;
+        if(o){const k=normName(o.archetype);const v=a.vs[k]=a.vs[k]||{name:o.archetype,w:0,l:0,t:0};v[res]++}
+      }
+    }
+  }
+  const list=Object.values(A).map(a=>({...a,games:a.w+a.l+a.t,wr:(a.w+a.l+a.t)?a.w/(a.w+a.l+a.t):null,share:entries?a.n/entries:0}))
+    .sort((a,b)=>b.n-a.n||(b.wr??-1)-(a.wr??-1)||a.name.localeCompare(b.name));
+  return {list,entries,events:tids.size};
+}
+const wrTxt=x=>x==null?'–':(x*100).toFixed(1)+'%';
+function deckView(tid,pid){
+  const t=S.list[tid],d=deckOf(tid,pid);if(!d) return;
+  const {groups,total}=parseList(d.list);
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="dv-t"><div class="panel wide stack">
+    <div class="stack" style="gap:4px"><h3 id="dv-t">${esc(d.archetype)}</h3>
+      <span class="muted small">${esc(d.player_name)}${t?` · ${esc(t.name)} · ${esc(fmtDate(t.date))}`:''}${total?` · <span class="num">${total} cartas</span>`:''}</span></div>
+    ${groups.length?`<div class="deckgrid">${groups.map(g=>`<div><h4>${esc(g.name)}<span>${g.n}</span></h4>${g.cards.map(([n,c])=>`<div class="cardline"><span class="q">${n}</span><span>${esc(c)}</span></div>`).join('')}</div>`).join('')}</div>`
+      :'<p class="muted" style="margin:0">Este jogador enviou só o nome do deck, sem a lista de cartas.</p>'}
+    <div class="row" style="justify-content:flex-end">${d.list?'<button class="btn" id="dv-copy">Copiar lista</button>':''}<button class="btn primary" id="dv-close">Fechar</button></div>
+  </div></div>`;
+  document.getElementById('dv-close').onclick=()=>{$modal.innerHTML=''};
+  const c=document.getElementById('dv-copy');
+  if(c) c.onclick=()=>navigator.clipboard.writeText(d.list).then(()=>toast('Lista copiada')).catch(()=>showBackupText(d.list));
+}
+function deckBox(t,presetPid){
+  const org=S.canEdit;
+  const players=t.players.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  let saved={};try{saved=JSON.parse(localStorage.getItem('chave-pin-'+t.id)||'{}')}catch(e){}
+  const pre=presetPid||saved.player||'';
+  $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="dk-t"><form class="panel wide stack" id="deck-form">
+    <h3 id="dk-t">${org&&presetPid?'Lista do jogador':'Enviar minha lista'}</h3>
+    <p class="muted small" style="margin:0">${org?'Como organizador, você pode enviar ou corrigir a lista de qualquer jogador.':'Use o mesmo PIN de registrar resultado. A lista fica visível para todo mundo na aba Decks e entra no Meta.'}</p>
+    <div class="row" style="align-items:flex-end">
+      <label class="f" style="flex:1 1 200px">${org?'Jogador':'Seu nome'}<select id="dk-player"><option value="">Escolha…</option>${players.map(p=>`<option value="${esc(p.id)}" ${p.id===pre?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+      ${org?'':`<label class="f">PIN<input id="dk-pin" inputmode="numeric" autocomplete="off" maxlength="6" style="width:9ch" value="${esc(saved.player&&saved.player===pre?saved.pin||'':'')}"></label>`}
+    </div>
+    <label class="f">Nome do deck<input id="dk-arch" list="dk-archs" maxlength="60" autocomplete="off" placeholder="Ex.: Charizard ex, Dragapult ex, Lugia VSTAR"></label>
+    <datalist id="dk-archs">${knownArchetypes().map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
+    <label class="f">Lista de cartas (opcional, cole do jogo)<textarea id="dk-list" maxlength="6000" style="min-height:220px;font-family:var(--f-mono);font-size:13px" placeholder="Pokémon: 12&#10;4 Nome da carta SET 123&#10;...&#10;&#10;Treinador: 36&#10;4 Nome da carta SET 123&#10;...&#10;&#10;Energia: 12&#10;8 Energia Básica"></textarea></label>
+    <div class="row between"><span class="muted small num" id="dk-count"></span><span class="muted small" id="dk-from"></span></div>
+    <p class="err" id="dk-err" hidden></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" id="dk-no">Fechar</button><button class="btn primary" type="submit" id="dk-ok">Salvar lista</button></div>
+  </form></div>`;
+  const $p=document.getElementById('dk-player'),$a=document.getElementById('dk-arch'),$l=document.getElementById('dk-list'),
+    $c=document.getElementById('dk-count'),$from=document.getElementById('dk-from'),$err=document.getElementById('dk-err');
+  let dirty=false;
+  const count=()=>{const {total}=parseList($l.value);$c.textContent=total?`${total} cartas${total!==60?' (um deck padrão tem 60)':''}`:''};
+  const fill=()=>{
+    if(dirty) return;
+    const id=$p.value,p=t.players.find(x=>x.id===id);
+    let d=id&&deckOf(t.id,id),note='';
+    if(!d&&p){d=lastDeckOfName(p.name,t.id);if(d){const ot=S.list[d.tournament_id];note=`Preenchido com a última lista${ot?` (${ot.name})`:''}. Confira antes de salvar.`}}
+    $a.value=d?d.archetype:'';$l.value=d?d.list:'';$from.textContent=note;count();
+  };
+  $p.onchange=()=>{dirty=false;fill();const pin=document.getElementById('dk-pin');if(pin&&saved.player===$p.value) pin.value=saved.pin||''};
+  $a.oninput=$l.oninput=()=>{dirty=true;count()};
+  fill();
+  document.getElementById('dk-no').onclick=()=>{$modal.innerHTML=''};
+  document.getElementById('deck-form').onsubmit=async ev=>{
+    ev.preventDefault();ev.stopPropagation();$err.hidden=true;
+    const player=$p.value,arch=$a.value.trim(),list=$l.value.trim(),p=t.players.find(x=>x.id===player);
+    const fail=msg=>{$err.textContent=msg;$err.hidden=false};
+    if(!p) return fail(org?'Escolha o jogador.':'Escolha o seu nome.');
+    if(!arch) return fail('Escreva o nome do deck.');
+    const btn=document.getElementById('dk-ok');btn.disabled=true;
+    let error;
+    if(org){
+      const row={tournament_id:t.id,player_id:player,player_name:p.name,archetype:arch,list,updated_at:new Date().toISOString()};
+      ({error}=await S.sb.from('decklists').upsert(row));
+      if(!error) S.decks[dkey(t.id,player)]=row;
+    }else{
+      const pin=document.getElementById('dk-pin').value.trim();
+      if(!/^\d{4,6}$/.test(pin)){btn.disabled=false;return fail('O PIN tem de 4 a 6 números.')}
+      ({error}=await S.sb.rpc('submit_deck',{p_tournament:t.id,p_player:player,p_pin:pin,p_archetype:arch,p_list:list}));
+      if(!error){
+        S.decks[dkey(t.id,player)]={tournament_id:t.id,player_id:player,player_name:p.name,archetype:arch,list,updated_at:new Date().toISOString()};
+        try{localStorage.setItem('chave-pin-'+t.id,JSON.stringify({player,pin}))}catch(e){}
+      }
+    }
+    btn.disabled=false;
+    if(error){
+      const msg=error.message||'';
+      return fail(/submit_deck|decklists|does not exist|schema cache/i.test(msg)?'O envio de listas ainda não foi ativado. Peça ao organizador para rodar o arquivo supabase-decks.sql no Supabase.':msg||'Não foi possível salvar.');
+    }
+    $modal.innerHTML='';toast('Lista salva');render();
+  };
+  ($p.value?$a:$p).focus();
+}
+async function removeDeck(tid,pid){
+  const {error}=await S.sb.from('decklists').delete().eq('tournament_id',tid).eq('player_id',pid);
+  if(error){toast('Não foi possível remover a lista.');return}
+  delete S.decks[dkey(tid,pid)];render();
+}
+function renderDecks(t){
+  const rows=t.players.slice().sort((a,b)=>{const da=deckOf(t.id,a.id),db=deckOf(t.id,b.id);return (!!db-!!da)||a.name.localeCompare(b.name)});
+  const sent=rows.filter(p=>deckOf(t.id,p.id)).length;
+  const counts={};for(const p of rows){const d=deckOf(t.id,p.id);if(d){const k=normName(d.archetype);(counts[k]=counts[k]||{name:d.archetype,n:0}).n++}}
+  const sum=Object.values(counts).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name));
+  const place={};if(t.status==='done') for(const r of finalOf(t)) place[r.playerId]=r.place;
+  const st=t.rounds.length?computeStats(t):{};
+  return `<div class="stack">
+    ${S.decksErr?'<p class="err">Não foi possível carregar as listas. Confira se o arquivo supabase-decks.sql foi rodado no Supabase.</p>':''}
+    ${sum.length?`<div class="panel stack"><div class="row between"><h3>Decks neste torneio</h3><span class="muted small num">${sent} de ${t.players.length} enviaram</span></div>
+      <div class="metasum">${sum.map(a=>`<span class="chip arch-chip">${esc(a.name)} · ${a.n}</span>`).join('')}</div></div>`:''}
+    <div class="panel"><div class="row between" style="margin-bottom:6px"><h3>Listas</h3><button class="btn primary sm" data-act="deck">${S.canEdit?'Enviar lista':'Enviar minha lista'}</button></div>
+    ${rows.length?rows.map(p=>{const d=deckOf(t.id,p.id),s=st[p.id];
+      return `<div class="deckrow"><div class="who"><span>${place[p.id]?`<span class="muted num">${place[p.id]}º</span> `:''}${esc(p.name)}${s?` <span class="muted small num">${s.w}-${s.l}-${s.t}</span>`:''}</span>
+        ${d?`<span class="arch">${esc(d.archetype)}</span>`:'<span class="muted small">Ainda não enviou</span>'}</div>
+        <span class="row" style="gap:6px">${d?`<button class="btn sm" data-act="deckview" data-id="${esc(p.id)}">Ver lista</button>`:''}
+        ${S.canEdit?`<button class="btn ghost sm" data-act="deckedit" data-id="${esc(p.id)}">${d?'Editar':'Adicionar'}</button>${d?`<button class="btn ghost sm danger" data-act="deckdel" data-id="${esc(p.id)}">Remover</button>`:''}`:''}</span></div>`}).join('')
+      :'<p class="muted">Ninguém inscrito ainda.</p>'}</div></div>`;
+}
+function renderMeta(){
+  const months=[...new Set(Object.values(S.list).filter(t=>t.players.some(p=>deckOf(t.id,p.id))).map(monthOf).filter(Boolean))].sort().reverse();
+  if(S.metaMonth===undefined||(S.metaMonth&&!months.includes(S.metaMonth))) S.metaMonth=months[0]||'';
+  const {list,entries,events}=metaStats(S.metaMonth);
+  const picker=months.length?`<label class="f">Período<select id="meta-month">${months.map(m=>`<option value="${m}" ${m===S.metaMonth?'selected':''}>${esc(monthLabel(m))}</option>`).join('')}<option value="" ${!S.metaMonth?'selected':''}>Todo o período</option></select></label>`:'';
+  const legend=`<p class="note">Uso: quantos jogadores levaram o deck. Vitórias: partidas vencidas sobre o total jogado (suíço e top cut), sem contar byes nem espelhos (mesmo deck dos dois lados). Os nomes dos decks são agrupados ignorando acentos e maiúsculas, então escreva sempre igual (a caixa de nome sugere os que já existem). Clique num deck para ver confrontos e listas.</p>`;
+  const head=`<div class="row between" style="align-items:flex-end"><div class="stack" style="gap:4px"><h2>Meta ${S.metaMonth?esc(monthLabel(S.metaMonth)):'geral'}</h2>
+    <span class="muted small">${entries} lista${entries===1?'':'s'} em ${events} torneio${events===1?'':'s'}</span></div>${picker}</div>`;
+  if(!S.decksLoaded) return `<div class="stack">${head}<p class="muted">Carregando listas…</p></div>`;
+  if(S.decksErr) return `<div class="stack">${head}<p class="err">Não foi possível carregar as listas. Confira se o arquivo supabase-decks.sql foi rodado no Supabase.</p></div>`;
+  if(!list.length) return `<div class="stack">${head}<div class="panel empty"><h3>Nenhuma lista ainda</h3><p class="muted">Abra um torneio, vá na aba Decks e clique em Enviar minha lista. Cada jogador envia a sua com o PIN.</p></div>${legend}</div>`;
+  const sel=S.metaArch&&list.find(a=>a.key===S.metaArch);
+  const detail=sel?(()=>{
+    const vs=Object.values(sel.vs).map(v=>({...v,g:v.w+v.l+v.t})).sort((a,b)=>b.g-a.g||a.name.localeCompare(b.name));
+    const decks=sel.decks.slice().sort((a,b)=>(b.t.date||'').localeCompare(a.t.date||'')||(a.place||999)-(b.place||999));
+    return `<div class="panel stack"><div class="row between"><h3>${esc(sel.name)}</h3><button class="btn ghost sm" data-act="metaarch" data-v="">Fechar</button></div>
+      <h4 style="margin:0">Confrontos</h4>
+      ${vs.length?`<div class="tablewrap"><table><thead><tr><th>Contra</th><th class="r">V-D-E</th><th class="r">Vitórias</th></tr></thead><tbody>${vs.map(v=>`<tr><td>${esc(v.name)}</td><td class="r num">${v.w}-${v.l}-${v.t}</td><td class="r num">${wrTxt(v.g?v.w/v.g:null)}</td></tr>`).join('')}</tbody></table></div>`
+        :'<p class="muted small" style="margin:0">Ainda sem partidas contra outros decks com lista enviada.</p>'}
+      <h4 style="margin:0">Quem jogou</h4>
+      <div class="tablewrap"><table><thead><tr><th>Data</th><th>Torneio</th><th>Jogador</th><th class="r">Colocação</th><th></th></tr></thead><tbody>${decks.map(x=>`<tr>
+        <td class="num">${esc(fmtDate(x.t.date))}</td><td>${esc(x.t.name)}</td><td>${esc(x.p.name)}</td>
+        <td class="r num">${x.place?x.place+'º <span class="muted small">de '+x.t.players.length+'</span>':'<span class="muted small">em andamento</span>'}</td>
+        <td class="r"><button class="btn sm" data-act="deckview" data-tid="${esc(x.t.id)}" data-id="${esc(x.p.id)}">Ver lista</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  })():'';
+  return `<div class="stack">${head}${detail}
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>Deck</th><th>Uso</th><th class="r">V-D-E</th><th class="r">Vitórias</th><th class="r">Top cut</th><th class="r">Títulos</th><th class="r">Melhor</th></tr></thead>
+    <tbody>${list.map((a,i)=>`<tr class="${sel&&sel.key===a.key?'sel':''}"><td class="pos">${i+1}</td>
+      <td><button class="btn ghost sm" style="padding-left:0;color:var(--ink);font-weight:700" data-act="metaarch" data-v="${esc(a.key)}">${esc(a.name)}</button></td>
+      <td><div class="sharebar"><div class="bar"><i style="width:${(a.n/list[0].n*100).toFixed(1)}%"></i></div><span class="num small">${a.n} · ${(a.share*100).toFixed(0)}%</span></div></td>
+      <td class="r num">${a.w}-${a.l}-${a.t}</td><td class="r num"><strong>${wrTxt(a.wr)}</strong></td>
+      <td class="r num">${a.tops||'–'}</td><td class="r num">${a.titles||'–'}</td><td class="r num">${a.best===Infinity?'–':a.best+'º'}</td></tr>`).join('')}</tbody></table></div></div>${legend}</div>`;
+}
+
 // ---------- organizer login ----------
 async function setSession(session,justSignedIn){
   S.user=session&&session.user||null;
@@ -671,6 +901,7 @@ async function boot(){
   }
   S.sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
   S.backend=supaBackend(S.sb);
+  loadDecks();subscribeDecks();
   S.timer=setTimeout(()=>{if(!S.loaded){S.slow=true;render()}},10000);
   S.backend.subscribe(e=>{S.loaded=true;clearTimeout(S.timer);toast('Não foi possível carregar os torneios.');render()});
   const {data}=await S.sb.auth.getSession();
@@ -705,7 +936,8 @@ function confirmBox(title,body,okLabel,onOk){
 // ---------- backup ----------
 function backupJson(){
   const tournaments=Object.values(S.list).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  return JSON.stringify({app:'chave-suica',version:1,exportedAt:new Date().toISOString(),tournaments},null,2);
+  const decks=Object.values(S.decks);
+  return JSON.stringify({app:'chave-suica',version:1,exportedAt:new Date().toISOString(),tournaments,decks},null,2);
 }
 function exportBackup(){
   const json=backupJson(),filename=`chave-suica-backup-${new Date().toISOString().slice(0,10)}.json`;
@@ -752,6 +984,10 @@ function importBackup(file){
           const t=clone(raw);S.list[t.id]=t;
           try{await S.backend.set(t.id,t);n++}catch(e){fail++}
         }
+        const ids=new Set(good.map(t=>t.id));
+        const decks=(Array.isArray(data&&data.decks)?data.decks:[]).filter(d=>d&&ids.has(d.tournament_id)&&typeof d.player_id==='string'&&typeof d.archetype==='string'&&d.archetype.trim()&&d.archetype.length<=60)
+          .map(d=>({tournament_id:d.tournament_id,player_id:d.player_id,player_name:String(d.player_name||''),archetype:d.archetype.trim(),list:String(d.list||'').slice(0,6000),updated_at:d.updated_at||new Date().toISOString()}));
+        if(decks.length){const {error}=await S.sb.from('decklists').upsert(decks);if(!error) for(const d of decks) S.decks[dkey(d.tournament_id,d.player_id)]=d}
         render();
         toast(fail?`${n} importados, ${fail} com erro. Tente importar de novo.`:`${n} torneio${n===1?'':'s'} importado${n===1?'':'s'}`);
       });
@@ -776,7 +1012,8 @@ const statusChip=t=>{
 };
 function render(){
   if(S.view==='roster'&&!S.canEdit) S.view='list';
-  document.getElementById('nav-list').setAttribute('aria-current',String(S.view!=='rank'&&S.view!=='roster'));
+  document.getElementById('nav-list').setAttribute('aria-current',String(S.view!=='rank'&&S.view!=='roster'&&S.view!=='meta'));
+  document.getElementById('nav-meta').setAttribute('aria-current',String(S.view==='meta'));
   document.getElementById('nav-rank').setAttribute('aria-current',String(S.view==='rank'));
   document.getElementById('nav-roster').setAttribute('aria-current',String(S.view==='roster'));
   document.getElementById('nav-roster').hidden=!S.canEdit;
@@ -784,6 +1021,7 @@ function render(){
   if(S.view==='t'&&cur()) $app.innerHTML=renderTournament(cur());
   else if(S.view==='rank') $app.innerHTML=renderRanking();
   else if(S.view==='roster') $app.innerHTML=renderRoster();
+  else if(S.view==='meta') $app.innerHTML=renderMeta();
   else {S.view='list';$app.innerHTML=renderList()}
 }
 function storageNote(){
@@ -817,16 +1055,18 @@ function renderList(){
 function renderTournament(t){
   const tabs=[['players','Jogadores'],['rounds','Rodadas'],['standings','Classificação']];
   if(t.top||(t.cut&&t.status!=='setup')) tabs.push(['top','Top cut']);
+  tabs.push(['decks','Decks']);
   if(!tabs.find(x=>x[0]===S.tab)) S.tab='players';
   let body='';
   if(S.tab==='players') body=renderPlayers(t);
   else if(S.tab==='rounds') body=renderRounds(t);
   else if(S.tab==='standings') body=renderStandings(t);
+  else if(S.tab==='decks') body=renderDecks(t);
   else body=renderTop(t);
   return `<div class="stack">
     <div><button class="btn ghost sm" data-act="nav" data-v="list">← Torneios</button></div>
     <div class="row between"><div class="stack" style="gap:6px"><div class="row">${statusChip(t)}<span class="muted small num">${esc(fmtDate(t.date))}</span></div><h2>${esc(t.name)}</h2></div>
-      <div class="row">${currentRound(t)?`<button class="btn primary" data-act="report">Registrar meu resultado</button>`:''}${S.canEdit&&t.status==='done'?`<button class="btn sm" data-act="reopen">Reabrir torneio</button>`:''}${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div></div>
+      <div class="row">${currentRound(t)?`<button class="btn primary" data-act="report">Registrar meu resultado</button>`:''}<button class="btn" data-act="deck">${S.canEdit?'Enviar lista':'Enviar minha lista'}</button>${S.canEdit&&t.status==='done'?`<button class="btn sm" data-act="reopen">Reabrir torneio</button>`:''}${S.canEdit?`<button class="btn danger sm" data-act="delete">Excluir torneio</button>`:''}</div></div>
     <div class="subnav" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join('')}</div>
     ${body}</div>`;
 }
@@ -983,6 +1223,9 @@ document.addEventListener('click',ev=>{
   if(a==='export'){exportBackup();return}
   if(a==='rkplayer'){S.rkPlayer=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
   if(a==='report'){reportBox(cur());return}
+  if(a==='deck'){deckBox(cur());return}
+  if(a==='deckview'){deckView(el.dataset.tid||S.cur,el.dataset.id);return}
+  if(a==='metaarch'){S.metaArch=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
   if(!S.canEdit) return;
   if(a==='endnow'){
     const t=cur(),R=currentRound(t),pend=R?R.matches.filter(m=>!m.result).length:0;
@@ -999,6 +1242,12 @@ document.addEventListener('click',ev=>{
       edit(t=>{t.status=t.top?'top':t.rounds.length?'swiss':'setup';delete t.final;t.champion=null});
       S.tab=cur().status==='top'?'top':'rounds';S.round=null;render();toast('Torneio reaberto');
     });
+    return;
+  }
+  if(a==='deckedit'){deckBox(cur(),el.dataset.id);return}
+  if(a==='deckdel'){
+    const t=cur(),p=t.players.find(x=>x.id===el.dataset.id);
+    confirmBox(`Remover a lista de ${p?p.name:'?'}?`,'A lista sai da aba Decks e do Meta. O jogador pode enviar de novo.','Remover',()=>removeDeck(t.id,el.dataset.id));
     return;
   }
   if(a==='rostergen'){document.getElementById('rf-pin').value=newPin();return}
@@ -1080,6 +1329,7 @@ document.addEventListener('submit',ev=>{
 });
 document.addEventListener('change',ev=>{
   if(ev.target.id==='rk-month'){S.rkMonth=ev.target.value;S.rkPlayer=null;render()}
+  if(ev.target.id==='meta-month'){S.metaMonth=ev.target.value;S.metaArch=null;render()}
   if(ev.target.id==='imp-file'&&S.canEdit){const f=ev.target.files[0];ev.target.value='';if(f) importBackup(f)}
 });
 document.addEventListener('keydown',e=>{
