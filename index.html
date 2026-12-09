@@ -350,6 +350,8 @@ function finalPlacings(t){
 // Ranking: 1st place 6 points, 2nd 3, 3rd 1 (medals)
 const MEDAL_PTS=[6,3,1];
 function placePoints(place){return MEDAL_PTS[place-1]||0}
+// Tournaments created from 09/12/2026 on score by match wins (3) and ties (1); older ones by placement
+const rankPts=(t,r)=>t&&t.scoring==='wins'?r.w*3+r.t:placePoints(r.place);
 const normName=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 
 // Each player's final result, stored on the tournament when it finishes
@@ -362,7 +364,7 @@ function buildFinal(t){
   }
   return places.filter(id=>st[id]).map((id,i)=>{
     const s=st[id],tr=topRec[id]||{w:0,l:0},place=i+1;
-    return {place,playerId:id,name:s.name,w:s.w+tr.w,l:s.l+tr.l,t:s.t,mp:s.mp,omw:+s.omw.toFixed(4),dropped:s.dropped,pts:placePoints(place)};
+    return {place,playerId:id,name:s.name,w:s.w+tr.w,l:s.l+tr.l,t:s.t,mp:s.mp,omw:+s.omw.toFixed(4),dropped:s.dropped,pts:t.scoring==='wins'?(s.w+tr.w)*3+s.t:placePoints(place)};
   });
 }
 const finalOf=t=>t.final&&t.final.length?t.final:buildFinal(t);
@@ -404,7 +406,7 @@ function seasonRanking(list,period,adjYears){
   for(const t of done){
     for(const r of finalOf(t)){
       if(!normName(r.name)) continue;
-      const e=get(r.name),pts=placePoints(r.place);
+      const e=get(r.name),pts=rankPts(t,r);
       e.name=r.name;e.events++;e.pts+=pts;
       e.w+=r.w;e.l+=r.l;e.t+=r.t;e.mp+=r.mp;
       if(r.place===1) e.g++;else if(r.place===2) e.s++;else if(r.place===3) e.b++;
@@ -961,7 +963,7 @@ const cur=()=>S.list[S.cur];
 function edit(fn){const t=clone(cur());if(fn(t)!==false) persist(t)}
 function newTournament(name,date,players){
   const t={id:uid(),name:name||'Torneio sem nome',date:date||new Date().toISOString().slice(0,10),status:'setup',
-    players:(players||(S.roster||[]).map(r=>r.name)).map(n=>({id:uid(),name:n,dropped:false})),rounds:[],plannedRounds:null,cut:null,top:null,champion:null,createdAt:Date.now()};
+    scoring:'wins',players:(players||(S.roster||[]).map(r=>r.name)).map(n=>({id:uid(),name:n,dropped:false})),rounds:[],plannedRounds:null,cut:null,top:null,champion:null,createdAt:Date.now()};
   persist(t);S.cur=t.id;S.view='t';S.tab='players';render();
 }
 const SAMPLE=['Ana Ribeiro','Bruno Tavares','Carla Nunes','Diego Moraes','Elisa Prado','Felipe Duarte','Gabi Lins','Heitor Campos','Iara Souza','João Pedro Lima','Karina Melo','Lucas Freitas'];
@@ -1298,7 +1300,7 @@ function renderRanking(){
   const nDone=doneAll.filter(t=>!S.rkMonth||monthOf(t)===S.rkMonth).length;
   const hasManual=!S.rkMonth&&Object.values(ay).some(r=>r&&r.length);
   const picker=`<label class="f">Período<select id="rk-month">${months.map(m=>`<option value="${m}" ${m===S.rkMonth?'selected':''}>${esc(monthLabel(m))}</option>`).join('')}<option value="" ${!S.rkMonth?'selected':''}>Todo o período</option></select></label>`;
-  const legend=`<p class="note">Pontos de ranking por colocação em cada torneio finalizado: 1º 6 · 2º 3 · 3º 1. O mês vem da data do torneio. O ranking geral (Todo o período) também soma os resultados anteriores ao site. Jogadores com o mesmo nome são somados juntos. Clique num jogador para ver os resultados dele.</p>`;
+  const legend=`<p class="note">Pontos de ranking em cada torneio finalizado: 3 por vitória e 1 por empate (contam o bye e as vitórias no top cut). Torneios criados antes de 09/12/2026 e os resultados anteriores ao site continuam por colocação: 1º 6 · 2º 3 · 3º 1. O mês vem da data do torneio. O ranking geral (Todo o período) também soma os resultados anteriores ao site. Jogadores com o mesmo nome são somados juntos. Clique num jogador para ver os resultados dele.</p>`;
   const adjBtn=S.canEdit?'<button class="btn sm" data-act="adjedit">Resultados anteriores</button>':'';
   const head=`<div class="row between" style="align-items:flex-end"><div class="stack" style="gap:4px"><h2>Ranking ${S.rkMonth?esc(monthLabel(S.rkMonth)):'geral'}</h2><span class="muted small">${nDone} torneio${nDone===1?'':'s'} finalizado${nDone===1?'':'s'}${hasManual?' + resultados anteriores':''}</span></div><div class="row" style="align-items:flex-end">${adjBtn}${picker}</div></div>`;
   if(!rk.length) return `<div class="stack">${head}<div class="panel empty"><h3>Ranking vazio</h3><p class="muted">O ranking soma os torneios finalizados. Termine um torneio para ver a tabela aqui.</p></div>${legend}</div>`;
