@@ -13,6 +13,10 @@ Os arquivos:
 | `index.html` | O site |
 | `config.js` | Endereço e chave pública do seu banco Supabase |
 | `supabase-setup.sql` | Cria a tabela e as regras de acesso no Supabase |
+| `supabase-jogadores.sql` | PINs e registro de resultado pelos jogadores |
+| `supabase-fixos.sql` | Jogadores fixos com PIN próprio |
+| `supabase-decks.sql` | Deck lists e Meta |
+| `logo.png` | Logo do site |
 
 ---
 
@@ -38,6 +42,10 @@ Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registra
 ### 2c. Jogadores fixos com PIN próprio
 1. No **SQL Editor**, abra uma **New query**.
 2. Copie todo o arquivo `supabase-fixos.sql`, cole e clique em **Run**.
+
+### 2d. Deck lists e Meta
+1. No **SQL Editor**, abra uma **New query**.
+2. Copie todo o arquivo `supabase-decks.sql`, cole e clique em **Run**. Não precisa trocar nada nele.
 
 ### 3. Criar o login dos organizadores
 1. Menu **Authentication** → **Users** → **Add user** → **Create new user**.
@@ -78,6 +86,13 @@ Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registra
   - Se reportam resultados diferentes, aparece **Divergência** em vermelho e a próxima rodada fica bloqueada até o organizador clicar no resultado certo.
   - Quando o organizador marca o resultado, ele vale e o jogador não consegue mais mudar.
   - O jogador não consegue mexer em nenhuma outra mesa, rodada ou torneio.
+- **Deck lists:** no torneio, botão **Enviar minha lista** (ou aba **Decks**) → nome, PIN (o mesmo do resultado), nome do deck e a lista colada do jogo.
+  - A lista é opcional; o nome do deck é obrigatório. A caixa do nome sugere os decks que já existem, para todo mundo escrever igual.
+  - No torneio seguinte, o site já preenche com a última lista do jogador. É só conferir e salvar.
+  - Todo mundo vê as listas na aba **Decks** de cada torneio. O organizador pode adicionar, corrigir ou remover a lista de qualquer jogador.
+- **Meta:** menu **Meta**, por mês ou todo o período.
+  - Para cada deck mostra: quantos jogaram, vitórias/derrotas/empates e % de vitórias (sem byes e sem espelhos), quantas vezes chegou ao top cut, títulos e melhor colocação.
+  - Clicando num deck aparecem os confrontos contra cada outro deck e quem jogou com ele, com botão para ver a lista.
 - Backup: de vez em quando clique em **Exportar backup** e guarde o `.json` (pode até subir numa pasta `backups/` deste repositório).
 
 ## Bom saber
@@ -88,6 +103,10 @@ Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registra
   3. A pessoa abre o site → **Entrar como organizador** → **Criar conta de organizador**, cria e-mail e senha e confirma pelo e-mail que recebe.
   4. No **SQL Editor**: `insert into public.organizers (email) values ('email.dela@exemplo.com');`
   5. Desligue de novo **Allow new users to sign up**.
+- **Corrigir partidas (só organizadores):** na aba Rodadas, escolha a rodada (R1, R2…). Dá para mudar o resultado de qualquer rodada, inclusive com o torneio já finalizado; classificação, resultado final e ranking se atualizam sozinhos.
+  - **Trocar jogadores / mesas:** toque num jogador e depois em outro para trocar os dois de lugar (também com o bye). As mesas mexidas perdem o resultado. O site avisa se a troca criar uma revanche.
+  - **Refazer pareamento:** na rodada atual, sorteia um novo pareamento e apaga os resultados dela.
+  - No top cut, dá para corrigir a última fase mesmo depois de finalizado (corrigir a final muda o campeão).
 - Encerrar antes da hora: **Encerrar torneio agora** (aba Rodadas ou Top cut). Partidas sem resultado e rodadas que faltam não contam.
 - Corrigir um torneio já encerrado: **Reabrir torneio**, corrija a última rodada e encerre de novo. Enquanto está reaberto, ele sai do ranking.
 - Para remover: `delete from public.organizers where email = 'email@x.com';`

@@ -97,6 +97,11 @@ tr.cut td{border-bottom:2px dashed var(--accent)}
 .side.right{text-align:right}
 .side .pn{font-weight:600;overflow-wrap:anywhere}
 .side .rec{font-size:12px;color:var(--muted)}
+button.pn{background:none;border:1px dashed var(--accent);border-radius:6px;padding:2px 8px;cursor:pointer;font:inherit;font-weight:600;color:inherit;text-align:inherit;align-self:flex-start}
+.side.right button.pn{align-self:flex-end}
+button.pn:hover{background:var(--soft)}
+button.pn[aria-pressed="true"]{background:var(--win);color:#1B1035;border:1px solid var(--hdr)}
+.swapbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border:2px dashed var(--accent);border-radius:10px;background:var(--surface)}
 .side.won{background:color-mix(in srgb,var(--win) 28%,transparent)}
 .side.lost{opacity:.6}
 .res{display:flex;gap:4px;align-items:center;padding:8px}
@@ -360,6 +365,30 @@ function buildFinal(t){
   });
 }
 const finalOf=t=>t.final&&t.final.length?t.final:buildFinal(t);
+// After an organizer fixes a finished tournament, rebuild its final placings (and the ranking with them)
+function refinal(t){
+  if(t.status!=='done') return;
+  t.final=buildFinal(t);
+  const finalDone=t.top&&(()=>{const L=t.top.rounds[t.top.rounds.length-1];return L.matches.length===1&&L.matches[0].result})();
+  if(!finalDone) t.champion=t.final[0]?t.final[0].playerId:null;
+}
+// Swap two player slots in a round; matches touched lose their result (a bye keeps its automatic win)
+function swapPlayers(t,ri,a,b){
+  const R=t.rounds[ri],ma=R.matches[a.m],mb=R.matches[b.m];
+  const ida=ma[a.side],idb=mb[b.side];if(!ida||!idb) return '';
+  ma[a.side]=idb;mb[b.side]=ida;
+  for(const m of new Set([ma,mb])){
+    delete m.reportedBy;delete m.conflict;delete m.confirmed;
+    m.result=m.p2?null:'p1';
+  }
+  const N=id=>(t.players.find(p=>p.id===id)||{name:'?'}).name;
+  for(const m of new Set([ma,mb])){
+    if(!m.p2) continue;
+    const again=t.rounds.some((r,i)=>i!==ri&&r.matches.some(x=>x.p2&&pk(x.p1,x.p2)===pk(m.p1,m.p2)));
+    if(again) return `Atenção: ${N(m.p1)} e ${N(m.p2)} já se enfrentaram em outra rodada.`;
+  }
+  return '';
+}
 const monthOf=t=>(t.date||'').slice(0,7);
 function seasonRanking(list,month){
   const map={};
@@ -1102,20 +1131,21 @@ function renderPlayers(t){
     ${S.canEdit&&t.players.length?`<p class="note" style="margin:0 0 6px">Entregue a cada jogador o PIN dele. Com o PIN, o jogador registra só o resultado da própria partida, na rodada atual. Você sempre pode corrigir.${S.pinErr[t.id]?' <strong style="color:var(--bad)">Não foi possível gerar os PINs. Confira se o arquivo supabase-jogadores.sql foi rodado no Supabase.</strong>':''}</p>`:''}
     ${t.players.length?`<div class="players-list">${list}</div>`:'<p class="muted">Ninguém inscrito ainda.</p>'}</div></div>`;
 }
-function slip(t,m,ri,mi,st,editable){
+function slip(t,m,ri,mi,st,editable,swap){
   const P=id=>t.players.find(p=>p.id===id)||{name:'?'};
+  const nm=(id,side)=>swap?`<button class="pn" data-act="swappick" data-m="${mi}" data-side="${side}" aria-pressed="${!!(swap.sel&&swap.sel.m===mi&&swap.sel.side===side)}" title="Trocar este jogador">${esc(P(id).name)}</button>`:`<span class="pn">${esc(P(id).name)}</span>`;
   const rec=id=>{const s=st[id];return s?`${s.w}-${s.l}-${s.t} · ${s.mp} pts`:''};
   if(m.bye) return `<div class="slip byeslip"><div class="tbl"><small>Mesa</small>${m.table}</div>
-    <div class="side won"><span class="pn">${esc(P(m.p1).name)}</span><span class="rec">${rec(m.p1)}</span></div>
+    <div class="side won">${nm(m.p1,'p1')}<span class="rec">${rec(m.p1)}</span></div>
     <div class="res"><span class="lbl">Bye · vitória</span></div><div class="side right"></div></div>`;
   const cls=side=>!m.result?'':m.result==='tie'?'':m.result==='dl'?'lost':m.result===side?'won':'lost';
   const b=(v,l,title)=>`<button data-act="res" data-r="${ri}" data-m="${mi}" data-v="${v}" aria-pressed="${m.result===v}" title="${title}">${l}</button>`;
   const res=editable?`${b('p1','V','Vitória de '+esc(P(m.p1).name))}${b('tie','E','Empate')}${b('p2','V','Vitória de '+esc(P(m.p2).name))}${b('dl','DD','Derrota dupla')}`
     :`<span class="lbl">${!m.result?'Em andamento':m.result==='tie'?'Empate':m.result==='dl'?'Derrota dupla':'Vitória'}</span>`;
   return `<div class="slip"><div class="tbl"><small>Mesa</small>${m.table}</div>
-    <div class="side ${cls('p1')}"><span class="pn">${esc(P(m.p1).name)}</span><span class="rec">${rec(m.p1)}</span></div>
+    <div class="side ${cls('p1')}">${nm(m.p1,'p1')}<span class="rec">${rec(m.p1)}</span></div>
     <div class="res">${res}</div>
-    <div class="side right ${cls('p2')}"><span class="pn">${esc(P(m.p2).name)}</span><span class="rec">${rec(m.p2)}</span></div>${reportInfo(t,m)}</div>`;
+    <div class="side right ${cls('p2')}">${nm(m.p2,'p2')}<span class="rec">${rec(m.p2)}</span></div>${reportInfo(t,m)}</div>`;
 }
 function renderRounds(t){
   if(!t.rounds.length) return `<div class="panel empty"><h3>Sem rodadas</h3><p class="muted">Inicie o torneio na aba Jogadores para gerar a rodada 1.</p></div>`;
@@ -1123,11 +1153,14 @@ function renderRounds(t){
   const ri=S.round,r=t.rounds[ri],isLast=ri===t.rounds.length-1;
   // records shown are before this round
   const st=computeStats({...t,rounds:t.rounds.slice(0,ri)});
-  const editable=S.canEdit&&isLast&&t.status==='swiss';
+  // Organizers can fix results and pairings in any round, during and after the tournament
+  const editable=S.canEdit;
+  const live=S.canEdit&&isLast&&t.status==='swiss';
+  const swap=S.canEdit&&S.swap&&S.swap.tid===t.id&&S.swap.ri===ri?S.swap:null;
   const reported=r.matches.filter(m=>m.result).length,total=r.matches.length;
   const done=roundDone(r);
   let next='';
-  if(editable){
+  if(live){
     const last=t.rounds.length>=t.plannedRounds;
     const label=!last?`Gerar rodada ${t.rounds.length+1}`:t.cut?`Iniciar top ${t.cut}`:'Finalizar torneio';
     next=`<div class="row"><button class="btn ghost sm" data-act="undo">Desfazer rodada ${t.rounds.length}</button>
@@ -1142,8 +1175,9 @@ function renderRounds(t){
     </div>
     <div class="stack" style="gap:6px"><div class="row between"><h3>Rodada ${ri+1}</h3><span class="muted small num">${reported}/${total} resultados</span></div>
     <div class="progress"><i style="width:${total?reported/total*100:0}%"></i></div></div>
-    ${editable?'<p class="note" style="margin:0">V marca a vitória do jogador daquele lado. E é empate (inclui ID), DD é derrota dupla.</p>':''}
-    <div class="slips">${sorted.map(([m,i])=>slip(t,m,ri,i,st,editable)).join('')}</div></div>`;
+    ${S.canEdit?(swap?`<div class="swapbar"><span><strong>Trocar jogadores:</strong> ${swap.sel?'agora toque no jogador que vai para o lugar dele.':'toque num jogador e depois em outro para trocar os dois de lugar (pode ser em mesas diferentes ou com o bye).'} As mesas mexidas perdem o resultado.</span><span class="row" style="gap:6px">${live?'<button class="btn sm" data-act="repair">Refazer pareamento</button>':''}<button class="btn primary sm" data-act="swapoff">Concluir</button></span></div>`
+      :`<div class="row between"><p class="note" style="margin:0">V marca a vitória do jogador daquele lado. E é empate (inclui ID), DD é derrota dupla.${!isLast||t.status!=='swiss'?` Você está corrigindo uma rodada já fechada: a classificação${t.status==='done'?', o resultado final e o ranking':''} se atualizam sozinhos.`:''}</p><button class="btn sm" data-act="swapon">Trocar jogadores / mesas</button></div>`):''}
+    <div class="slips">${sorted.map(([m,i])=>slip(t,m,ri,i,st,editable&&!swap,swap)).join('')}</div></div>`;
 }
 function renderStandings(t){
   if(!t.rounds.length) return `<div class="panel empty"><h3>Sem classificação</h3><p class="muted">A classificação aparece depois da primeira rodada.</p></div>`;
@@ -1170,7 +1204,7 @@ function renderTop(t){
   const seed=id=>t.top.seeds.indexOf(id)+1;
   const R=t.top.rounds;
   const cols=R.map((r,ri)=>{
-    const editable=S.canEdit&&ri===R.length-1&&t.status==='top';
+    const editable=S.canEdit&&ri===R.length-1&&(t.status==='top'||t.status==='done');
     return `<div class="bcol"><h3>${topRoundName(r.matches.length)}</h3>${r.matches.map((m,mi)=>{
       const cell=(id,side)=>{
         const w=m.result===side;
@@ -1183,7 +1217,7 @@ function renderTop(t){
   const champ=t.champion?`<div class="bcol"><h3>Campeão</h3><div class="champ"><span class="chip done">1º lugar</span><div class="n">${esc(P(t.champion).name)}</div></div></div>`:'';
   const btn=S.canEdit&&t.status==='top'?`<div class="row"><button class="btn sm" data-act="endnow">Encerrar torneio agora</button><button class="btn primary" data-act="topnext" ${roundDone(lastR)?'':'disabled'}>${lastR.matches.length===1?'Finalizar torneio':'Avançar chave'}</button></div>`:'';
   return `<div class="stack"><div class="row between"><h3>Top ${t.top.size} · eliminação simples</h3>${btn}</div>
-    ${S.canEdit&&t.status==='top'?'<p class="note" style="margin:0">Toque no nome do vencedor de cada partida.</p>':''}
+    ${S.canEdit&&(t.status==='top'||t.status==='done')?'<p class="note" style="margin:0">Toque no nome do vencedor de cada partida.'+(t.status==='done'?' Corrigir a final muda o campeão, o resultado final e o ranking.':'')+'</p>':''}
     <div class="bracket">${cols}${champ}</div></div>`;
 }
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -1282,7 +1316,25 @@ document.addEventListener('click',ev=>{
     edit(t=>{t.plannedRounds=rounds;t.cut=cut;t.status='swiss';t.rounds=[{matches:pairNext(t)}]});
     S.tab='rounds';S.round=null;render();return;
   }
-  if(a==='res'){edit(t=>{const m=t.rounds[+el.dataset.r].matches[+el.dataset.m];m.result=m.result===v&&!m.reportedBy?null:v;delete m.reportedBy;delete m.conflict;delete m.confirmed});return}
+  if(a==='res'){edit(t=>{const m=t.rounds[+el.dataset.r].matches[+el.dataset.m];m.result=m.result===v&&!m.reportedBy?null:v;delete m.reportedBy;delete m.conflict;delete m.confirmed;refinal(t)});return}
+  if(a==='swapon'){S.swap={tid:S.cur,ri:S.round,sel:null};render();return}
+  if(a==='swapoff'){S.swap=null;render();return}
+  if(a==='swappick'){
+    const sw=S.swap;if(!sw) return;
+    const pick={m:+el.dataset.m,side:el.dataset.side};
+    if(!sw.sel){sw.sel=pick;render();return}
+    if(sw.sel.m===pick.m&&sw.sel.side===pick.side){sw.sel=null;render();return}
+    const a1=sw.sel;sw.sel=null;let warn='';
+    edit(t=>{warn=swapPlayers(t,sw.ri,a1,pick);refinal(t)});
+    if(warn) toast(warn);
+    return;
+  }
+  if(a==='repair'){
+    const t=cur();
+    confirmBox(`Refazer o pareamento da rodada ${t.rounds.length}?`,'O sistema sorteia um novo pareamento para esta rodada, pelos pontos e sem revanche. Os resultados já marcados nesta rodada são apagados.','Refazer',()=>{
+      edit(t=>{t.rounds.pop();t.rounds.push({matches:pairNext(t)})});S.swap=null;S.round=null;render();toast('Pareamento refeito');
+    });return;
+  }
   if(a==='undo'){
     const t=cur();
     confirmBox(`Desfazer rodada ${t.rounds.length}?`,'Os pareamentos e resultados desta rodada serão apagados.','Desfazer',()=>{
@@ -1301,7 +1353,10 @@ document.addEventListener('click',ev=>{
       edit(t=>{t.status='done';t.champion=standings(t)[0]?.id||null;t.final=buildFinal(t)});S.tab='standings';render();
     });return;
   }
-  if(a==='topres'){edit(t=>{const m=t.top.rounds[t.top.rounds.length-1].matches[+el.dataset.m];m.result=m.result===v&&!m.reportedBy?null:v;delete m.reportedBy;delete m.conflict;delete m.confirmed});return}
+  if(a==='topres'){edit(t=>{const R=t.top.rounds,m=R[R.length-1].matches[+el.dataset.m];
+    if(t.status==='done'&&m.result===v) return false; // a finished bracket always keeps a winner
+    m.result=m.result===v&&!m.reportedBy?null:v;delete m.reportedBy;delete m.conflict;delete m.confirmed;
+    if(t.status==='done'){if(R[R.length-1].matches.length===1) t.champion=m.result==='p1'?m.p1:m.p2;refinal(t)}});return}
   if(a==='topnext'){
     edit(t=>{const champ=advanceTop(t);if(champ){t.champion=champ;t.status='done';t.final=buildFinal(t)}});
     if(cur().status==='done') toast('Torneio finalizado');return;
