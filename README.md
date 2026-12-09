@@ -103,6 +103,9 @@ Isso cria os PINs dos jogadores e a única ação que eles podem fazer: registra
   3. A pessoa abre o site → **Entrar como organizador** → **Criar conta de organizador**, cria e-mail e senha e confirma pelo e-mail que recebe.
   4. No **SQL Editor**: `insert into public.organizers (email) values ('email.dela@exemplo.com');`
   5. Desligue de novo **Allow new users to sign up**.
+- **Ranking por medalhas:** 🥇 1º lugar 6 pontos · 🥈 2º lugar 3 · 🥉 3º lugar 1. Desempate por mais 🥇, depois 🥈, depois 🥉.
+  - Períodos: por ano, por mês ou todo o período. O botão **Copiar ranking** gera o texto pronto para colar no grupo.
+  - **Resultados anteriores** (botão no Ranking, só organizadores): medalhas de torneios feitos fora do site. Somam no ano e no geral, não nos meses. Use o mesmo nome do jogador no site para somar junto.
 - **Corrigir partidas (só organizadores):** na aba Rodadas, escolha a rodada (R1, R2…). Dá para mudar o resultado de qualquer rodada, inclusive com o torneio já finalizado; classificação, resultado final e ranking se atualizam sozinhos.
   - **Trocar jogadores / mesas:** toque num jogador e depois em outro para trocar os dois de lugar (também com o bye). As mesas mexidas perdem o resultado. O site avisa se a troca criar uma revanche.
   - **Refazer pareamento:** na rodada atual, sorteia um novo pareamento e apaga os resultados dela.

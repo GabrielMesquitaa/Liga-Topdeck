@@ -347,8 +347,9 @@ function finalPlacings(t){
   return order;
 }
 
-const PLACE_PTS=[[1,10],[2,8],[4,6],[8,4],[16,3]];
-function placePoints(place){for(const [lim,p] of PLACE_PTS) if(place<=lim) return p;return 1}
+// Ranking: 1st place 6 points, 2nd 3, 3rd 1 (medals)
+const MEDAL_PTS=[6,3,1];
+function placePoints(place){return MEDAL_PTS[place-1]||0}
 const normName=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 
 // Each player's final result, stored on the tournament when it finishes
@@ -390,25 +391,40 @@ function swapPlayers(t,ri,a,b){
   return '';
 }
 const monthOf=t=>(t.date||'').slice(0,7);
-function seasonRanking(list,month){
+// Earlier results (before the site), typed in by the organizers: medals per player, per year
+const ADJ_ID='ranking-anterior';
+const ADJ_SEED={'2026':[
+  {name:'Vinícius',g:6,s:2,b:1},{name:'Tiago',g:2,s:3,b:2},{name:'Simplício',g:1,s:1,b:1},{name:'Mesquita',g:1,s:0,b:0},
+  {name:'Cruz',g:1,s:1,b:0},{name:'Thiago Mesquita',g:0,s:0,b:1},{name:'Vinícius Silva',g:0,s:0,b:1},{name:'Biel',g:0,s:0,b:0},{name:'Bruno',g:0,s:0,b:0}]};
+// period: '' = all time, 'YYYY' = year, 'YYYY-MM' = month
+function seasonRanking(list,period,adjYears){
   const map={};
-  const done=list.filter(t=>t.status==='done'&&(!month||monthOf(t)===month)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const get=(name)=>{const k=normName(name);return map[k]=map[k]||{key:k,name,pts:0,events:0,w:0,l:0,t:0,mp:0,g:0,s:0,b:0,history:[],manual:null}};
+  const done=list.filter(t=>t.status==='done'&&(t.date||'').startsWith(period)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   for(const t of done){
     for(const r of finalOf(t)){
-      const k=normName(r.name);if(!k) continue;
-      const e=map[k]=map[k]||{key:k,name:r.name,pts:0,events:0,w:0,l:0,t:0,mp:0,best:Infinity,titles:0,history:[]};
-      e.name=r.name;e.events++;e.pts+=r.pts;
+      if(!normName(r.name)) continue;
+      const e=get(r.name),pts=placePoints(r.place);
+      e.name=r.name;e.events++;e.pts+=pts;
       e.w+=r.w;e.l+=r.l;e.t+=r.t;e.mp+=r.mp;
-      e.best=Math.min(e.best,r.place);if(r.place===1) e.titles++;
-      e.history.push({tid:t.id,tname:t.name,date:t.date,size:t.players.length,...r});
+      if(r.place===1) e.g++;else if(r.place===2) e.s++;else if(r.place===3) e.b++;
+      e.history.push({tid:t.id,tname:t.name,date:t.date,size:t.players.length,...r,pts});
     }
   }
-  return Object.values(map).sort((a,b)=>b.pts-a.pts||b.titles-a.titles||a.best-b.best||b.w-a.w||a.name.localeCompare(b.name));
-}
-// LOGIC-END
+  if(period.length!==7) for(const [y,rows] of Object.entries(adjYears||{})){
+    if(period&&period!==y) continue;
+    for(const r of rows||[]){
+      if(!normName(r.name||'')) continue;
+      const e=get(r.name),g=+r.g||0,s=+r.s||0,b=+r.b||0;
+      e.g+=g;e.s+=s;e.b+=b;e.pts+=g*MEDAL_PTS[0]+s*MEDAL_PTS[1]+b*MEDAL_PTS[2];
+      const m=e.manual=e.manual||{g:0,s:0,b:0,years:[]};m.g+=g;m.s+=s;m.b+=b;m.years.push(y);
+    }
+  }
+  return Object.values(map).sort((a,b)=>b.pts-a.pts||b.g-a.g||b.s-a.s||b.b-a.b||b.w-a.w||a.name.localeCompare(b.name));
+}// LOGIC-END
 
 const $app=document.getElementById('app'),$modal=document.getElementById('modal');
-const S={list:{},view:'list',cur:null,tab:'players',canEdit:false,loaded:false,slow:false,backend:null,user:null,sb:null};
+const S={adj:null,list:{},view:'list',cur:null,tab:'players',canEdit:false,loaded:false,slow:false,backend:null,user:null,sb:null};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=x=>(x*100).toFixed(2)+'%';
 const fmtDate=d=>{if(!d) return '';const [y,m,dd]=d.split('-');return dd&&m?`${dd}/${m}/${y}`:d};
@@ -440,6 +456,7 @@ function supaBackend(sb){
 const stale={};
 function onChange(id,t){
   if(!id) return;
+  if(id===ADJ_ID){S.adj=t||null;render();return}
   if(inflight[id]||pending[id]){stale[id]=true;return}
   if(t) S.list[id]=t;else delete S.list[id];
   render();
@@ -564,6 +581,7 @@ function reportBox(t){
   ($p.value?$pin:$p).focus();
 }
 function onData(o,meta){
+  if(ADJ_ID in o){S.adj=o[ADJ_ID];delete o[ADJ_ID]}
   for(const id of Object.keys(S.list)) if(!(id in o)&&!inflight[id]&&!pending[id]) delete S.list[id];
   for(const [id,t] of Object.entries(o)) if(!inflight[id]&&!pending[id]) S.list[id]=t;
   if(!meta||!meta.fromCache){S.loaded=true;S.slow=false;clearTimeout(S.timer)}
@@ -966,7 +984,7 @@ function confirmBox(title,body,okLabel,onOk){
 function backupJson(){
   const tournaments=Object.values(S.list).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const decks=Object.values(S.decks);
-  return JSON.stringify({app:'chave-suica',version:1,exportedAt:new Date().toISOString(),tournaments,decks},null,2);
+  return JSON.stringify({app:'chave-suica',version:1,exportedAt:new Date().toISOString(),tournaments,decks,earlierResults:adjYears()},null,2);
 }
 function exportBackup(){
   const json=backupJson(),filename=`chave-suica-backup-${new Date().toISOString().slice(0,10)}.json`;
@@ -1016,6 +1034,7 @@ function importBackup(file){
         const ids=new Set(good.map(t=>t.id));
         const decks=(Array.isArray(data&&data.decks)?data.decks:[]).filter(d=>d&&ids.has(d.tournament_id)&&typeof d.player_id==='string'&&typeof d.archetype==='string'&&d.archetype.trim()&&d.archetype.length<=60)
           .map(d=>({tournament_id:d.tournament_id,player_id:d.player_id,player_name:String(d.player_name||''),archetype:d.archetype.trim(),list:String(d.list||'').slice(0,6000),updated_at:d.updated_at||new Date().toISOString()}));
+        if(data&&data.earlierResults&&typeof data.earlierResults==='object'&&!Array.isArray(data.earlierResults)) await saveAdj(data.earlierResults).catch(()=>{});
         if(decks.length){const {error}=await S.sb.from('decklists').upsert(decks);if(!error) for(const d of decks) S.decks[dkey(d.tournament_id,d.player_id)]=d}
         render();
         toast(fail?`${n} importados, ${fail} com erro. Tente importar de novo.`:`${n} torneio${n===1?'':'s'} importado${n===1?'':'s'}`);
@@ -1222,28 +1241,83 @@ function renderTop(t){
 }
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const monthLabel=m=>{const [y,mm]=m.split('-');return `${MESES[+mm-1]||mm} de ${y}`};
+const adjYears=()=>S.adj&&S.adj.years?S.adj.years:ADJ_SEED;
+async function saveAdj(years){
+  const doc={id:ADJ_ID,kind:'adjust',name:'(resultados anteriores)',status:'adjust',date:'',players:[],rounds:[],years,updatedAt:Date.now()};
+  await S.backend.set(ADJ_ID,doc);S.adj=doc;render();
+}
+const medalStr=e=>`${e.g}X🥇 ${e.s}X🥈 ${e.b}X🥉`;
+function periodLabel(p){return !p?'geral':p.length===4?p:monthLabel(p)}
+function rankingText(rk,p){
+  return `🏆 Ranking ${periodLabel(p)} · Liga Top Deck\n`+rk.map((e,i)=>`${i+1}º ${e.name} = ${medalStr(e)} (${e.pts} pt${e.pts===1?'':'s'})`).join('\n')+`\n\n🥇 6 pts · 🥈 3 pts · 🥉 1 pt`;
+}
+function adjBox(year){
+  const years=clone(adjYears());
+  let y=year||String(new Date().getFullYear());
+  const draw=()=>{
+    const rows=years[y]||[];
+    $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="aj-t"><form class="panel wide stack" id="adj-form">
+      <h3 id="aj-t">Resultados anteriores</h3>
+      <p class="muted small" style="margin:0">Medalhas de torneios que não foram feitos no site. Elas somam no ranking do ano e no geral (não nos meses). Use o mesmo nome que o jogador tem nos torneios do site para somar junto.</p>
+      <label class="f" style="max-width:12ch">Ano<input id="aj-year" inputmode="numeric" maxlength="4" value="${esc(y)}"></label>
+      <div class="tablewrap"><table><thead><tr><th>Jogador</th><th class="r" style="font-size:18px">🥇</th><th class="r" style="font-size:18px">🥈</th><th class="r" style="font-size:18px">🥉</th><th></th></tr></thead><tbody id="aj-rows">
+      ${rows.map((r,i)=>`<tr><td><input class="aj-name" value="${esc(r.name)}" maxlength="40" style="width:100%"></td>
+        ${['g','s','b'].map(k=>`<td class="r"><input class="aj-${k} num" type="number" min="0" max="99" value="${+r[k]||0}" style="width:7ch"></td>`).join('')}
+        <td class="r"><button type="button" class="btn ghost sm danger" data-ajdel="${i}">Remover</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <div><button type="button" class="btn sm" id="aj-add">+ Jogador</button></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" id="aj-no">Cancelar</button><button class="btn primary" type="submit" id="aj-ok">Salvar</button></div>
+    </form></div>`;
+    const read=()=>{
+      y=(document.getElementById('aj-year').value||'').trim();
+      years[y]=[...document.querySelectorAll('#aj-rows tr')].map(tr=>({name:tr.querySelector('.aj-name').value.trim(),
+        g:Math.max(0,Math.min(99,+tr.querySelector('.aj-g').value||0)),s:Math.max(0,Math.min(99,+tr.querySelector('.aj-s').value||0)),b:Math.max(0,Math.min(99,+tr.querySelector('.aj-b').value||0))}));
+    };
+    document.getElementById('aj-no').onclick=()=>{$modal.innerHTML=''};
+    document.getElementById('aj-add').onclick=()=>{read();(years[y]=years[y]||[]).push({name:'',g:0,s:0,b:0});draw();const n=document.querySelectorAll('.aj-name');n[n.length-1].focus()};
+    document.getElementById('aj-rows').onclick=ev=>{const b=ev.target.closest('[data-ajdel]');if(!b) return;read();years[y].splice(+b.dataset.ajdel,1);draw()};
+    document.getElementById('aj-year').onchange=()=>{const old=y;read();if(old!==y){years[y]=years[y]&&years[y].length?years[y]:years[old];delete years[old]}draw()};
+    document.getElementById('adj-form').onsubmit=async ev=>{
+      ev.preventDefault();ev.stopPropagation();read();
+      if(!/^\d{4}$/.test(y)){toast('O ano precisa ter 4 números.');return}
+      years[y]=years[y].filter(r=>r.name);
+      if(!years[y].length) delete years[y];
+      document.getElementById('aj-ok').disabled=true;
+      try{await saveAdj(years);$modal.innerHTML='';toast('Resultados anteriores salvos')}
+      catch(e){document.getElementById('aj-ok').disabled=false;toast('Não foi possível salvar. Entre de novo como organizador.')}
+    };
+  };
+  draw();
+}
 function renderRanking(){
   const all=Object.values(S.list),doneAll=all.filter(t=>t.status==='done');
+  const ay=adjYears();
   const months=[...new Set(doneAll.map(monthOf).filter(Boolean))].sort().reverse();
-  if(S.rkMonth===undefined) S.rkMonth=months[0]||'';
-  if(S.rkMonth&&!months.includes(S.rkMonth)) S.rkMonth=months[0]||'';
-  const rk=seasonRanking(all,S.rkMonth);
-  const nDone=doneAll.filter(t=>!S.rkMonth||monthOf(t)===S.rkMonth).length;
-  const picker=`<label class="f">Período<select id="rk-month">${months.map(m=>`<option value="${m}" ${m===S.rkMonth?'selected':''}>${esc(monthLabel(m))}</option>`).join('')}<option value="" ${!S.rkMonth?'selected':''}>Todo o período</option></select></label>`;
-  const legend=`<p class="note">Pontos de ranking por colocação em cada torneio finalizado: 1º 10 · 2º 8 · 3º–4º 6 · 5º–8º 4 · 9º–16º 3 · demais 1. O mês vem da data do torneio. Jogadores com o mesmo nome são somados juntos. Clique num jogador para ver os resultados dele.</p>`;
-  if(!rk.length) return `<div class="stack"><div class="row between" style="align-items:flex-end"><h2>Ranking</h2>${months.length?picker:''}</div><div class="panel empty"><h3>Ranking vazio</h3><p class="muted">O ranking soma os torneios finalizados. Termine um torneio para ver a tabela aqui.</p></div>${legend}</div>`;
+  const years=[...new Set(months.map(m=>m.slice(0,4)).concat(Object.keys(ay).filter(y=>(ay[y]||[]).length)))].sort().reverse();
+  const opts=[...years.map(y=>[y,`Ano ${y}`]),...months.map(m=>[m,monthLabel(m)]),['','Todo o período']];
+  const thisYear=String(new Date().getFullYear());
+  if(S.rkMonth===undefined||!opts.some(o=>o[0]===S.rkMonth)) S.rkMonth=years.includes(thisYear)?thisYear:(years[0]||'');
+  const P=S.rkMonth;
+  const rk=seasonRanking(all,P,ay);
+  const nDone=doneAll.filter(t=>(t.date||'').startsWith(P)).length;
+  const hasManual=P.length!==7&&Object.entries(ay).some(([y,r])=>(!P||P===y)&&r&&r.length);
+  const picker=`<label class="f">Período<select id="rk-month">${opts.map(([v,l])=>`<option value="${v}" ${v===P?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const legend=`<p class="note">Pontos: 🥇 1º lugar 6 · 🥈 2º lugar 3 · 🥉 3º lugar 1. Desempate: mais 🥇, depois 🥈, depois 🥉. O mês vem da data do torneio. O ranking do ano e o geral também somam os resultados anteriores ao site. Jogadores com o mesmo nome são somados juntos (acentos e maiúsculas não importam). Clique num jogador para ver os resultados dele.</p>`;
+  const tools=`<div class="row" style="gap:6px">${rk.length?'<button class="btn sm" data-act="rkcopy">Copiar ranking</button>':''}${S.canEdit?`<button class="btn sm" data-act="adjedit">Resultados anteriores</button>`:''}</div>`;
+  const head=`<div class="row between" style="align-items:flex-end"><div class="stack" style="gap:4px"><h2>Ranking ${esc(periodLabel(P))}</h2>
+    <span class="muted small">${nDone} torneio${nDone===1?'':'s'} no site${hasManual?' + resultados anteriores':''}</span></div><div class="row" style="align-items:flex-end">${tools}${opts.length>1?picker:''}</div></div>`;
+  if(!rk.length) return `<div class="stack">${head}<div class="panel empty"><h3>Ranking vazio</h3><p class="muted">O ranking soma os torneios finalizados. Termine um torneio para ver a tabela aqui.</p></div>${legend}</div>`;
   const sel=S.rkPlayer&&rk.find(e=>e.key===S.rkPlayer);
   const hist=sel?`<div class="panel stack"><div class="row between"><h3>Resultados de ${esc(sel.name)}</h3><button class="btn ghost sm" data-act="rkplayer" data-v="">Fechar</button></div>
-    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Torneio</th><th class="r">Colocação</th><th class="r">V-D-E</th><th class="r">Pts partida</th><th class="r">Pts ranking</th></tr></thead>
+    ${sel.manual?`<p class="note" style="margin:0">Resultados anteriores ao site (${esc(sel.manual.years.join(', '))}): <strong>${medalStr(sel.manual)}</strong> = ${sel.manual.g*6+sel.manual.s*3+sel.manual.b} pts</p>`:''}
+    ${sel.history.length?`<div class="tablewrap"><table><thead><tr><th>Data</th><th>Torneio</th><th class="r">Colocação</th><th class="r">V-D-E</th><th class="r">Pts ranking</th></tr></thead>
     <tbody>${sel.history.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(h=>`<tr><td class="num">${esc(fmtDate(h.date))}</td><td>${esc(h.tname)}</td>
-      <td class="r num">${h.place}º <span class="muted small">de ${h.size}</span></td><td class="r num">${h.w}-${h.l}-${h.t}</td><td class="r num">${h.mp}</td><td class="r num"><strong>${h.pts}</strong></td></tr>`).join('')}</tbody></table></div></div>`:'';
-  return `<div class="stack"><div class="row between" style="align-items:flex-end"><div class="stack" style="gap:4px"><h2>Ranking ${S.rkMonth?esc(monthLabel(S.rkMonth)):'geral'}</h2><span class="muted small">${nDone} torneio${nDone===1?'':'s'} finalizado${nDone===1?'':'s'}</span></div>${picker}</div>
-    ${hist}
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>Jogador</th><th class="r">Pontos</th><th class="r">Torneios</th><th class="r">Títulos</th><th class="r">Melhor</th><th class="r">V-D-E</th></tr></thead>
-    <tbody>${rk.map((e,i)=>`<tr><td class="pos">${i+1}</td><td><button class="btn ghost sm" style="padding-left:0;color:var(--ink)" data-act="rkplayer" data-v="${esc(e.key)}">${esc(e.name)}</button></td><td class="r num"><strong>${e.pts}</strong></td><td class="r num">${e.events}</td>
-      <td class="r num">${e.titles||'–'}</td><td class="r num">${e.best}º</td><td class="r num">${e.w}-${e.l}-${e.t}</td></tr>`).join('')}</tbody></table></div></div>${legend}</div>`;
+      <td class="r num">${h.place<=3?['🥇','🥈','🥉'][h.place-1]+' ':''}${h.place}º <span class="muted small">de ${h.size}</span></td><td class="r num">${h.w}-${h.l}-${h.t}</td><td class="r num"><strong>${h.pts}</strong></td></tr>`).join('')}</tbody></table></div>`:''}</div>`:'';
+  return `<div class="stack">${head}${hist}
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>Jogador</th><th class="r">Pontos</th><th class="r" title="1º lugar" style="font-size:18px">🥇</th><th class="r" title="2º lugar" style="font-size:18px">🥈</th><th class="r" title="3º lugar" style="font-size:18px">🥉</th><th class="r">Torneios</th><th class="r">V-D-E</th></tr></thead>
+    <tbody>${rk.map((e,i)=>`<tr><td class="pos">${i+1}</td><td><button class="btn ghost sm" style="padding-left:0;color:var(--ink)" data-act="rkplayer" data-v="${esc(e.key)}">${esc(e.name)}</button></td><td class="r num"><strong>${e.pts}</strong></td>
+      <td class="r num">${e.g}</td><td class="r num">${e.s}</td><td class="r num">${e.b}</td><td class="r num">${e.events||'–'}</td><td class="r num">${e.events?`${e.w}-${e.l}-${e.t}`:'–'}</td></tr>`).join('')}</tbody></table></div></div>${legend}</div>`;
 }
-
 // ---------- events ----------
 document.addEventListener('click',ev=>{
   const el=ev.target.closest('[data-act]');if(!el) return;
@@ -1255,6 +1329,7 @@ document.addEventListener('click',ev=>{
   if(a==='tab'){S.tab=v;render();return}
   if(a==='round'){S.round=+v;render();return}
   if(a==='export'){exportBackup();return}
+  if(a==='rkcopy'){const rk=seasonRanking(Object.values(S.list),S.rkMonth||'',adjYears()),txt=rankingText(rk,S.rkMonth||'');navigator.clipboard.writeText(txt).then(()=>toast('Ranking copiado. É só colar no grupo.')).catch(()=>showBackupText(txt));return}
   if(a==='rkplayer'){S.rkPlayer=v||null;render();if(v) window.scrollTo({top:0,behavior:'smooth'});return}
   if(a==='report'){reportBox(cur());return}
   if(a==='deck'){deckBox(cur());return}
@@ -1284,6 +1359,7 @@ document.addEventListener('click',ev=>{
     confirmBox(`Remover a lista de ${p?p.name:'?'}?`,'A lista sai da aba Decks e do Meta. O jogador pode enviar de novo.','Remover',()=>removeDeck(t.id,el.dataset.id));
     return;
   }
+  if(a==='adjedit'){adjBox(S.rkMonth&&S.rkMonth.length===4?S.rkMonth:'');return}
   if(a==='rostergen'){document.getElementById('rf-pin').value=newPin();return}
   if(a==='rostersave'){
     const r=S.roster.find(r=>r.name_key===v),inp=[...document.querySelectorAll('.rpin')].find(i=>i.dataset.key===v);
