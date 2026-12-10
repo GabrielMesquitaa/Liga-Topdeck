@@ -417,9 +417,10 @@ function seasonRanking(list,period,adjYears){
     if(period&&period!==y) continue;
     for(const r of rows||[]){
       if(!normName(r.name||'')) continue;
-      const e=get(r.name),g=+r.g||0,s=+r.s||0,b=+r.b||0;
+      const e=get(r.name),g=+r.g||0,s=+r.s||0,b=+r.b||0,n=+r.n||0;
+      e.events+=n;
       e.g+=g;e.s+=s;e.b+=b;e.pts+=g*MEDAL_PTS[0]+s*MEDAL_PTS[1]+b*MEDAL_PTS[2];
-      const m=e.manual=e.manual||{g:0,s:0,b:0,years:[]};m.g+=g;m.s+=s;m.b+=b;m.years.push(y);
+      const m=e.manual=e.manual||{g:0,s:0,b:0,n:0,years:[]};m.g+=g;m.s+=s;m.b+=b;m.n+=n;m.years.push(y);
     }
   }
   return Object.values(map).sort((a,b)=>b.pts-a.pts||b.g-a.g||b.s-a.s||b.b-a.b||b.w-a.w||a.name.localeCompare(b.name));
@@ -1255,11 +1256,11 @@ function adjBox(year){
     const rows=years[y]||[];
     $modal.innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="aj-t"><form class="panel wide stack" id="adj-form">
       <h3 id="aj-t">Resultados anteriores</h3>
-      <p class="muted small" style="margin:0">Quantas vezes cada jogador ficou em 1º, 2º e 3º em torneios que não foram feitos no site (1º vale 6 pontos, 2º vale 3, 3º vale 1). Somam no ranking geral (Todo o período), não nos meses. Use o mesmo nome que o jogador tem nos torneios do site para somar junto.</p>
+      <p class="muted small" style="margin:0">Quantos torneios cada jogador jogou fora do site e quantas vezes ficou em 1º, 2º e 3º neles (1º vale 6 pontos, 2º vale 3, 3º vale 1). Somam no ranking geral (Todo o período), não nos meses. Use o mesmo nome que o jogador tem nos torneios do site para somar junto.</p>
       <label class="f" style="max-width:12ch">Ano<input id="aj-year" inputmode="numeric" maxlength="4" value="${esc(y)}"></label>
-      <div class="tablewrap"><table><thead><tr><th>Jogador</th><th class="r">1º lugares</th><th class="r">2º lugares</th><th class="r">3º lugares</th><th></th></tr></thead><tbody id="aj-rows">
+      <div class="tablewrap"><table><thead><tr><th>Jogador</th><th class="r">Torneios</th><th class="r">1º lugares</th><th class="r">2º lugares</th><th class="r">3º lugares</th><th></th></tr></thead><tbody id="aj-rows">
       ${rows.map((r,i)=>`<tr><td><input class="aj-name" value="${esc(r.name)}" maxlength="40" style="width:100%"></td>
-        ${['g','s','b'].map(k=>`<td class="r"><input class="aj-${k} num" type="number" min="0" max="99" value="${+r[k]||0}" style="width:7ch"></td>`).join('')}
+        ${['n','g','s','b'].map(k=>`<td class="r"><input class="aj-${k} num" type="number" min="0" max="99" value="${+r[k]||0}" style="width:7ch"></td>`).join('')}
         <td class="r"><button type="button" class="btn ghost sm danger" data-ajdel="${i}">Remover</button></td></tr>`).join('')}
       </tbody></table></div>
       <div><button type="button" class="btn sm" id="aj-add">+ Jogador</button></div>
@@ -1267,7 +1268,7 @@ function adjBox(year){
     </form></div>`;
     const read=()=>{
       y=(document.getElementById('aj-year').value||'').trim();
-      years[y]=[...document.querySelectorAll('#aj-rows tr')].map(tr=>({name:tr.querySelector('.aj-name').value.trim(),
+      years[y]=[...document.querySelectorAll('#aj-rows tr')].map(tr=>({name:tr.querySelector('.aj-name').value.trim(),n:Math.max(0,Math.min(999,+tr.querySelector('.aj-n').value||0)),
         g:Math.max(0,Math.min(99,+tr.querySelector('.aj-g').value||0)),s:Math.max(0,Math.min(99,+tr.querySelector('.aj-s').value||0)),b:Math.max(0,Math.min(99,+tr.querySelector('.aj-b').value||0))}));
     };
     document.getElementById('aj-no').onclick=()=>{$modal.innerHTML=''};
@@ -1306,7 +1307,7 @@ function renderRanking(){
   if(!rk.length) return `<div class="stack">${head}<div class="panel empty"><h3>Ranking vazio</h3><p class="muted">O ranking soma os torneios finalizados. Termine um torneio para ver a tabela aqui.</p></div>${legend}</div>`;
   const sel=S.rkPlayer&&rk.find(e=>e.key===S.rkPlayer);
   const hist=sel?`<div class="panel stack"><div class="row between"><h3>Resultados de ${esc(sel.name)}</h3><button class="btn ghost sm" data-act="rkplayer" data-v="">Fechar</button></div>
-    ${sel.manual?`<p class="note" style="margin:0">Resultados anteriores ao site: ${sel.manual.g}× 1º, ${sel.manual.s}× 2º, ${sel.manual.b}× 3º = <strong>${sel.manual.g*6+sel.manual.s*3+sel.manual.b} pts</strong></p>`:''}
+    ${sel.manual?`<p class="note" style="margin:0">Resultados anteriores ao site: ${sel.manual.n?sel.manual.n+' torneio'+(sel.manual.n===1?'':'s')+', ':''}${sel.manual.g}× 1º, ${sel.manual.s}× 2º, ${sel.manual.b}× 3º = <strong>${sel.manual.g*6+sel.manual.s*3+sel.manual.b} pts</strong></p>`:''}
     ${sel.history.length?`<div class="tablewrap"><table><thead><tr><th>Data</th><th>Torneio</th><th class="r">Colocação</th><th class="r">V-D-E</th><th class="r">Pts partida</th><th class="r">Pts ranking</th></tr></thead>
     <tbody>${sel.history.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(h=>`<tr><td class="num">${esc(fmtDate(h.date))}</td><td>${esc(h.tname)}</td>
       <td class="r num">${h.place}º <span class="muted small">de ${h.size}</span></td><td class="r num">${h.w}-${h.l}-${h.t}</td><td class="r num">${h.mp}</td><td class="r num"><strong>${h.pts}</strong></td></tr>`).join('')}</tbody></table></div>`:''}</div>`:'';
@@ -1314,7 +1315,7 @@ function renderRanking(){
     ${hist}
     <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>Jogador</th><th class="r">Pontos</th><th class="r">Torneios</th><th class="r">Títulos</th><th class="r">Melhor</th><th class="r">V-D-E</th></tr></thead>
     <tbody>${rk.map((e,i)=>`<tr><td class="pos">${i+1}</td><td><button class="btn ghost sm" style="padding-left:0;color:var(--ink)" data-act="rkplayer" data-v="${esc(e.key)}">${esc(e.name)}</button></td><td class="r num"><strong>${e.pts}</strong></td><td class="r num">${e.events||'–'}</td>
-      <td class="r num">${e.titles||'–'}</td><td class="r num">${e.best===Infinity?'–':e.best+'º'}</td><td class="r num">${e.events?`${e.w}-${e.l}-${e.t}`:'–'}</td></tr>`).join('')}</tbody></table></div></div>${legend}</div>`;
+      <td class="r num">${e.titles||'–'}</td><td class="r num">${e.best===Infinity?'–':e.best+'º'}</td><td class="r num">${e.history.length?`${e.w}-${e.l}-${e.t}`:'–'}</td></tr>`).join('')}</tbody></table></div></div>${legend}</div>`;
 }// ---------- events ----------
 document.addEventListener('click',ev=>{
   const el=ev.target.closest('[data-act]');if(!el) return;
